@@ -57,12 +57,36 @@ jobs:
           if ! gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "v$v" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Stick Pick $v" \
-              --notes "Установщик для Windows: Stick-Pick-Setup-$v.exe. Инструкция: Stick-Pick-Instruction.pdf (откроется и в конце установки). Установленная программа обновится сама."
+              --notes "Stick Pick $v"
           fi
           cp "docs/Инструкция Stick Pick.pdf" dist/Stick-Pick-Instruction.pdf
           gh release upload "v$v" -R "$GITHUB_REPOSITORY" --clobber \
             "dist/Stick-Pick-Setup-$v.exe" "dist/Stick-Pick-Setup-$v.exe.blockmap" dist/latest.yml \
             "dist/Stick-Pick-Instruction.pdf#Инструкция Stick Pick (PDF)"
+
+      # Понятное описание релиза для тех, кто попал на страницу GitHub
+      - name: Обновить описание релиза
+        if: always()
+        shell: bash
+        run: |
+          v="${{ steps.check.outputs.version }}"
+          gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || exit 0
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$v"
+          cat > notes.md <<NOTES
+          ## Как установить Stick Pick
+
+          1. **Скачайте установщик: [Stick-Pick-Setup-$v.exe]($base/Stick-Pick-Setup-$v.exe)** — это единственный нужный файл.
+          2. Запустите его. Если Windows покажет «Windows защитила ваш компьютер», нажмите **«Подробнее»** → **«Выполнить в любом случае»**.
+          3. В конце установки откроется инструкция. Дальше программа обновляется сама.
+
+          📄 Инструкция отдельно: [Инструкция Stick Pick (PDF)]($base/Stick-Pick-Instruction.pdf)
+
+          Страница для скачивания: https://rushcontrol.github.io/stick-pick/
+
+          > Остальные файлы в списке ниже (latest.yml, .blockmap, Source code) — служебные, скачивать их не нужно.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release edit "v$v" -R "$GITHUB_REPOSITORY" --notes-file notes.md
 
       - uses: actions/upload-artifact@v5
         with:

@@ -7,7 +7,8 @@
 
 ## Скачать
 
-Последний установщик — в разделе [Releases](../../releases/latest).
+Страница для скачивания: **https://rushcontrol.github.io/stick-pick/** (её и стоит отправлять людям).
+Последний установщик также в разделе [Releases](../../releases/latest).
 Установленная программа обновляется сама.
 
 ## Разработка
@@ -39,3 +40,4 @@ npm run dist         # собрать установщик локально (dis
 - `src/appbar.js` — закрепление у края экрана (Windows AppBar через koffi)
 - `src/renderer/` — интерфейс; `schedule.js` — расписание и разбор времени из текста
 - `docs/src/instruction.html` — исходник PDF-инструкции
+- `site/` — страница для скачивания (GitHub Pages)
