@@ -1,13 +1,13 @@
 # Сборка установщика на Windows и публикация в GitHub Releases.
-# Запускается, когда в main меняется package.json (обычно — поднят номер версии).
-# Если релиз с такой версией уже есть, ничего не публикуется.
+# Запускается, когда в main меняется package.json (обычно — поднят номер версии)
+# или этот файл. Если релиз этой версии уже опубликован целиком, ничего не делает.
 # Установленные копии Stick Pick находят новую версию здесь и обновляются сами.
 name: Release
 
 on:
   push:
     branches: [main]
-    paths: ['package.json']
+    paths: ['package.json', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,42 +20,49 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Есть ли уже релиз с этой версией
+      - name: Нужно ли публиковать эту версию
         id: check
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Релиз v$v уже есть — публиковать нечего"
+          # релиз считается готовым, если в нём уже есть latest.yml — по нему программы находят обновление
+          if gh release view "v$v" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.yml; then
+            echo "Релиз v$v уже опубликован — пропускаем"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
       - run: npm ci
 
-      - name: Собрать и опубликовать v${{ steps.check.outputs.version }}
-        if: steps.check.outputs.publish == 'true'
-        run: npx electron-builder --win nsis --x64 --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Собрать без публикации
-        if: steps.check.outputs.publish != 'true'
+      - name: Собрать установщик
         run: npx electron-builder --win nsis --x64 --publish never
 
-      - uses: actions/upload-artifact@v4
+      - name: Опубликовать v${{ steps.check.outputs.version }}
+        if: steps.check.outputs.publish == 'true'
+        shell: bash
+        run: |
+          v="${{ steps.check.outputs.version }}"
+          if ! gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "v$v" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Stick Pick $v" \
+              --notes "Установщик для Windows: Stick-Pick-Setup-$v.exe. Установленная программа обновится сама."
+          fi
+          gh release upload "v$v" -R "$GITHUB_REPOSITORY" --clobber \
+            "dist/Stick-Pick-Setup-$v.exe" "dist/Stick-Pick-Setup-$v.exe.blockmap" dist/latest.yml
+
+      - uses: actions/upload-artifact@v5
         with:
           name: Stick-Pick-Setup-${{ steps.check.outputs.version }}
           path: |
