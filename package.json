@@ -1,0 +1,94 @@
+{
+  "name": "stick-pick",
+  "productName": "Stick Pick",
+  "version": "1.0.1",
+  "description": "Список дел сбоку экрана с напоминаниями",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node scripts/build-win.js"
+  },
+  "author": "Stick Pick",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "koffi": "^2.16.4"
+  },
+  "build": {
+    "appId": "com.stickpick.app",
+    "productName": "Stick Pick",
+    "copyright": "Stick Pick",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!src/assets/icon-512.png",
+      "!node_modules/koffi/src/**",
+      "!node_modules/koffi/vendor/**",
+      "!node_modules/koffi/doc/**",
+      "!node_modules/koffi/build/koffi/!(win32_x64)/**"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "extraResources": [
+      {
+        "from": "src/assets",
+        "to": "assets",
+        "filter": [
+          "icon-256.png",
+          "icon.ico",
+          "tray.ico"
+        ]
+      },
+      {
+        "from": "docs",
+        "to": "docs",
+        "filter": [
+          "*.pdf"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Stick Pick",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "ru_RU"
+      ],
+      "language": "1049",
+      "installerIcon": "src/assets/icon.ico",
+      "uninstallerIcon": "src/assets/icon.ico",
+      "artifactName": "Stick-Pick-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

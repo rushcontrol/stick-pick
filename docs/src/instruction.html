@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Stick Pick — инструкция</title>
+<style>
+  @font-face{font-family:Onest;src:url(onest-cyrillic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:Onest;src:url(onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+  @font-face{font-family:Unbounded;src:url(unbounded-cyrillic-wght-normal.woff2) format("woff2");font-weight:200 900;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:Unbounded;src:url(unbounded-latin-wght-normal.woff2) format("woff2");font-weight:200 900}
+  @page{size:A4;margin:18mm 18mm 16mm}
+  :root{--ink:#1E2A44;--ink2:#4A5672;--muted:#8A93A6;--line:#E3E7EE;--sticky:#FFD43B;--deep:#F2B705;--soft:#F3F5F8;--paper:#FFF8D6;--red:#E5484D}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:400 10.5pt/1.55 Onest,sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  h1,h2,h3{font-family:Unbounded,Onest,sans-serif;letter-spacing:-.03em;color:var(--ink)}
+  h2{font-size:16pt;font-weight:650;margin:16pt 0 10pt;padding-top:4pt;break-after:avoid}
+  section:first-of-type h2:first-child{margin-top:0}
+  h3{font-size:11pt;font-weight:600;margin:14pt 0 5pt;break-after:avoid}
+  p{margin:0 0 7pt;max-width:165mm}
+  ul,ol{margin:0 0 8pt 16pt}
+  li{margin:2pt 0;padding-left:2pt}
+  ol li::marker{font-weight:650;color:var(--deep)}
+  b{font-weight:650}
+  kbd{font:600 8.5pt Onest;border:1px solid #CDD3DE;border-bottom-width:2px;border-radius:4px;padding:0 5px;background:#fff;white-space:nowrap}
+  code{font:500 9pt Onest;background:var(--soft);border-radius:4px;padding:1px 5px}
+  section{break-inside:auto;margin-bottom:16pt}
+  .page{break-before:page}
+
+  /* обложка */
+  .cover{height:255mm;display:flex;flex-direction:column;justify-content:space-between}
+  .cover .top img{width:34mm;height:34mm}
+  .cover h1{font-size:40pt;font-weight:700;margin-top:14mm;line-height:1}
+  .cover .lead{font-size:14pt;line-height:1.45;color:var(--ink2);margin-top:6mm;max-width:130mm}
+  .cover .shots{display:flex;gap:6mm;align-items:flex-start}
+  .cover .shots img{width:62mm;border-radius:3mm;box-shadow:0 0 0 1px var(--line),0 6mm 12mm -6mm rgba(30,42,68,.35)}
+  .cover .shots img:nth-child(2){margin-top:12mm}
+  .toc{font-size:10pt;color:var(--ink2);columns:2;column-gap:10mm;margin-top:2mm}
+  .toc div{padding:2pt 0;border-bottom:1px solid var(--line);break-inside:avoid}
+  .toc b{color:var(--ink);font-weight:600;margin-right:4pt}
+
+  .quick{background:var(--paper);border-radius:3mm;padding:12pt 14pt 6pt;margin-bottom:6pt}
+  .quick h2{margin-top:0}
+  .quick p{font-size:11pt;line-height:1.6}
+  .note{background:var(--paper);border-radius:3mm;padding:9pt 12pt;margin:8pt 0 10pt;break-inside:avoid}
+  .note p:last-child{margin:0}
+  .warn{background:#FDECEC}
+  .steps{counter-reset:s;list-style:none;margin-left:0}
+  .steps li{counter-increment:s;position:relative;padding-left:24pt;margin:6pt 0;break-inside:avoid}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:0;width:16pt;height:16pt;border-radius:5pt;background:var(--sticky);font:700 9pt/16pt Onest;text-align:center}
+
+  table{border-collapse:collapse;width:100%;margin:4pt 0 10pt;font-size:10pt;break-inside:auto}
+  td,th{text-align:left;vertical-align:top;padding:5pt 8pt 5pt 0;border-bottom:1px solid var(--line)}
+  th{font-weight:600;color:var(--muted);font-size:9pt}
+  td:first-child{white-space:nowrap;width:38%}
+  tr{break-inside:avoid}
+
+  .examples td:first-child{font-weight:500}
+  .examples td:last-child{color:var(--ink2)}
+
+  /* схема закрепления */
+  .screen{display:flex;break-inside:avoid;height:42mm;border:2px solid var(--ink);border-radius:3mm;overflow:hidden;margin:6pt 0 4pt;break-inside:avoid;background:#fff}
+  .screen .other{flex:1;padding:6pt 9pt;background:var(--soft);font-size:8.5pt;color:var(--ink2);display:flex;flex-direction:column;gap:4pt}
+  .screen .other i{display:block;height:5pt;border-radius:3pt;background:#DCE1EA}
+  .screen .sp{width:30%;background:#fff;border-left:3px solid var(--sticky);padding:6pt 8pt;font-size:8.5pt}
+  .screen .sp b{font-family:Unbounded;font-size:9pt}
+  .screen .sp div{display:flex;gap:5pt;align-items:center;margin-top:4pt;color:var(--ink2)}
+  .screen .sp div::before{content:"";width:7pt;height:7pt;border:1.3px solid #B7BFCE;border-radius:2pt}
+  .cap{font-size:9pt;color:var(--muted);margin-bottom:10pt}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8mm}
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="top">
+    <img src="img/logo.png" alt="">
+    <h1>Stick Pick</h1>
+    <p class="lead">Список дел, который живёт сбоку экрана. Отмечаете задачу, она вычёркивается. Подходит время, приходит напоминание.</p>
+  </div>
+  <div class="shots">
+    <img src="img/d3-list.png" alt="Список задач">
+    <img src="img/d3-detail.png" alt="Задача с заметкой и напоминанием">
+  </div>
+  <div class="toc">
+    <div><b>·</b>Коротко</div>
+    <div><b>1</b>Установка</div>
+    <div><b>2</b>Задачи</div>
+    <div><b>3</b>Заметка внутри задачи</div>
+    <div><b>4</b>Напоминания</div>
+    <div><b>5</b>Закрепление сбоку экрана</div>
+    <div><b>6</b>Трей, тема, автозапуск</div>
+    <div><b>7</b>Горячие клавиши</div>
+    <div><b>8</b>Если что-то не так</div>
+  </div>
+</div>
+
+<section class="page">
+  <div class="quick">
+    <h2>Коротко</h2>
+    <p>Пишите задачу в поле сверху и нажимайте <kbd>Enter</kbd>. Отметили квадратик слева, и задача зачёркивается и уезжает вниз, в «Готово». Чтобы вернуть, снимите галочку. Клик по задаче открывает её: там можно написать заметку и поставить напоминание. Ошиблись — <kbd>Ctrl</kbd> + <kbd>Z</kbd>.</p>
+    <p>Чтобы получить напоминание, просто допишите время: «позвонить маме в 18:00», «витамины каждый день в 9». В нужный момент придёт уведомление с кнопками «Готово» и «Через 10 минут». Кнопка <b>📌</b> закрепляет список у правого края экрана, и остальные окна подвинутся; ширина меняется, если потянуть левый край. Крестик прячет Stick Pick в трей у часов, чтобы напоминания продолжали приходить. Открыть снова: <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd>.</p>
+  </div>
+
+  <h2>1. Установка</h2>
+  <ol class="steps">
+    <li>Запустите файл <b>Stick-Pick-Setup-…exe</b> (в названии указан номер версии).</li>
+    <li>Windows может показать синее окно <b>«Windows защитила ваш компьютер»</b>. Это нормально: у программы нет платной цифровой подписи. Нажмите <b>«Подробнее»</b>, затем <b>«Выполнить в любом случае»</b>.</li>
+    <li>Выберите папку для установки или оставьте предложенную и нажмите <b>«Установить»</b>.</li>
+    <li>Нажмите <b>«Готово»</b>. Stick Pick запустится сам, а ярлыки появятся на рабочем столе и в меню «Пуск».</li>
+  </ol>
+
+  <h3>Обновление</h3>
+  <p>Stick Pick обновляется сам. Раз в несколько часов он проверяет, нет ли новой версии, тихо скачивает её и показывает внизу окна: <b>«Готова версия … Обновить»</b>. Нажмите, и программа перезапустится уже новой. Если не нажимать, обновление поставится при следующем выходе из программы.</p>
+  <p>Задачи и настройки при обновлении не трогаются, а перед ним дополнительно делается их копия. Проверить вручную: правый клик по значку в трее → <b>«Проверить обновления»</b>. Номер вашей версии написан первой строкой в этом же меню.</p>
+
+  <h3>Удаление</h3>
+  <p><b>Параметры → Приложения → Установленные приложения → Stick Pick → Удалить.</b> Ваши задачи при этом не удаляются: если установить программу снова, они вернутся.</p>
+
+  <h3>Где хранятся задачи</h3>
+  <p>Всё хранится только на вашем компьютере, в одном файле:</p>
+  <p><code>%APPDATA%\Stick Pick\stickpick.json</code></p>
+  <p>Открыть папку: правый клик по значку в трее → <b>«Папка с задачами и копиями»</b>.</p>
+  <p><b>Резервные копии делаются сами:</b> раз в день (хранятся последние 7 дней) и перед каждым обновлением, в папке <code>backups</code> рядом с файлом задач. Если файл задач повредится, Stick Pick сам восстановит их из свежей копии и сообщит об этом.</p>
+  <p>Чтобы перенести задачи на другой компьютер, скопируйте <code>stickpick.json</code> в ту же папку там, пока Stick Pick закрыт.</p>
+
+  <h2>2. Задачи</h2>
+  <h3>Добавить</h3>
+  <p>Напишите задачу в поле <b>«Новая задача»</b> и нажмите <kbd>Enter</kbd>. Поле останется активным, можно сразу писать следующую.</p>
+  <p>Можно вставить готовый список: скопируйте несколько строк (например, из заметок или письма) и вставьте в поле. Каждая строка станет отдельной задачей, маркеры «-», «•», «1.» уберутся сами.</p>
+
+  <h3>Отметить выполненной</h3>
+  <p>Нажмите на квадратик слева. Задача зачеркнётся жёлтым маркером и уедет вниз, в блок <b>«Готово»</b>. Внизу окна на пару секунд появится кнопка <b>«Вернуть»</b>, если нажали случайно.</p>
+  <p>Чтобы вернуть задачу из «Готово», снимите с неё галочку. Она встанет в начало списка.</p>
+  <p>Когда отмечена последняя задача дня, будет немного конфетти.</p>
+
+  <h3>Изменить порядок</h3>
+  <p>Наведите на задачу: слева появятся точки. Потяните за них вверх или вниз. С клавиатуры: <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd>.</p>
+
+  <h3>Переименовать, удалить, отменить</h3>
+  <ul>
+    <li>Переименовать: откройте задачу и поправьте название вверху. Или выберите задачу и нажмите <kbd>F2</kbd>.</li>
+    <li>Удалить: значок корзины при наведении, клавиша <kbd>Delete</kbd> или «Удалить задачу» внутри задачи.</li>
+    <li>Отменить последнее действие: <kbd>Ctrl</kbd> + <kbd>Z</kbd>. Работает для отметок, удаления, перестановки и правок.</li>
+  </ul>
+
+  <h3>Блок «Готово»</h3>
+  <p>Стрелка рядом с «Готово» сворачивает выполненные. Кнопка <b>«Убрать»</b> удаляет их из списка (тоже отменяется через <kbd>Ctrl</kbd> + <kbd>Z</kbd>).</p>
+</section>
+
+<section>
+  <h2>3. Заметка внутри задачи</h2>
+  <p>Нажмите на текст задачи, и откроется её страница. Там можно:</p>
+  <ul>
+    <li>исправить название;</li>
+    <li>поставить напоминание (см. следующий раздел);</li>
+    <li>написать заметку на жёлтом листочке: адрес, список покупок, что сказать по телефону.</li>
+  </ul>
+  <p>Всё сохраняется само, кнопки «Сохранить» нет. Если начать строку с «- » или «1.», после <kbd>Enter</kbd> список продолжится сам. Пустой пункт и <kbd>Enter</kbd> заканчивают список.</p>
+  <p>У задач с заметкой в списке справа виден значок листочка. Вернуться к списку: <b>«Все задачи»</b> вверху или <kbd>Esc</kbd>.</p>
+
+  <h2>4. Напоминания</h2>
+  <h3>Поставить в задаче</h3>
+  <ol class="steps">
+    <li>Откройте задачу и нажмите <b>«Добавить напоминание»</b>.</li>
+    <li>Впишите время: «18:30», «1830», «9.30» или просто «9». Стрелки <kbd>↑</kbd> <kbd>↓</kbd> меняют время на 15 минут.</li>
+    <li>Выберите повтор: <b>один раз</b>, <b>каждый день</b>, <b>по будням</b> или <b>по дням</b> (тогда отметьте нужные дни недели).</li>
+  </ol>
+  <p>Убрать напоминание: кнопка «Убрать» в том же блоке.</p>
+
+  <h3>Или просто напишите время в тексте</h3>
+  <p>Stick Pick сам поймёт время и уберёт его из названия. Пока вы печатаете, под полем видно, что именно он понял. Если напоминание не нужно, нажмите <b>«не напоминать»</b>.</p>
+  <table class="examples">
+    <tr><th>Пишете</th><th>Получается</th></tr>
+    <tr><td>позвонить маме в 18:00</td><td>сегодня в 18:00 (или завтра, если время прошло)</td></tr>
+    <tr><td>отчёт завтра в 9</td><td>завтра в 9:00</td></tr>
+    <tr><td>встреча в 7 вечера</td><td>в 19:00</td></tr>
+    <tr><td>проветрить через 30 минут</td><td>через полчаса от текущего времени</td></tr>
+    <tr><td>чай через час</td><td>через час</td></tr>
+    <tr><td>витамины каждый день в 18:30</td><td>каждый день в 18:30</td></tr>
+    <tr><td>зарядка по будням в 7:30</td><td>пн–пт в 7:30</td></tr>
+    <tr><td>бассейн по пн, ср и пт в 19</td><td>пн, ср, пт в 19:00</td></tr>
+    <tr><td>йога по выходным</td><td>сб и вс в 9:00</td></tr>
+  </table>
+
+  <h3>Метки времени в списке</h3>
+  <ul>
+    <li><b>Серая</b> — время напоминания (и повтор, если есть).</li>
+    <li><b>Жёлтая</b> «через 20 минут» — до напоминания меньше получаса.</li>
+    <li><b>Красная</b> «просрочено» — время прошло, а задача не отмечена.</li>
+  </ul>
+
+  <h3>Уведомление</h3>
+  <p>В назначенное время в углу экрана появится уведомление Windows с текстом задачи и началом заметки. Оно не пропадает само, пока вы не отреагируете:</p>
+  <ul>
+    <li><b>«Готово»</b> — задача отмечается выполненной;</li>
+    <li><b>«Через 10 минут»</b> — напомнит ещё раз через 10 минут;</li>
+    <li>клик по самому уведомлению открывает эту задачу.</li>
+  </ul>
+  <p>Если компьютер был выключен или Stick Pick не работал, пропущенные напоминания придут при следующем запуске с пометкой «Пропущено». Если их много, придёт одно общее уведомление со списком.</p>
+
+  <div class="note"><p><b>Повторяющиеся задачи</b> сами возвращаются в список в свой день. Например, «витамины по пн, ср, пт»: отметили в понедельник, а в среду задача снова ждёт галочку.</p></div>
+</section>
+
+<section>
+  <h2 style="break-before:page;margin-top:0">5. Закрепление сбоку экрана</h2>
+  <p>Нажмите <b>📌</b> вверху окна. Stick Pick встанет полосой у правого края экрана во всю высоту, а Windows отдаст ему эту полосу, как панели задач: развёрнутые окна будут занимать оставшееся место и не залезут под список.</p>
+  <div class="screen">
+    <div class="other"><b>Любая программа, развёрнутая на весь экран</b><i style="width:80%"></i><i style="width:65%"></i><i style="width:72%"></i><i style="width:50%"></i></div>
+    <div class="sp"><b>Сегодня</b><div>Отчёт Марине</div><div>Витамины</div><div>Подарок</div></div>
+  </div>
+  <p class="cap">Жёлтая линия слева у Stick Pick — край, за который меняется ширина.</p>
+  <ul>
+    <li><b>Ширина:</b> потяните за левый край (тонкая жёлтая линия). Ширина запоминается.</li>
+    <li><b>Открепить:</b> нажмите 📌 ещё раз. Окно вернётся туда, где было.</li>
+    <li><b>Слева вместо справа:</b> правый клик по значку в трее → «Сторона» → «Слева».</li>
+    <li>Когда Stick Pick свёрнут или спрятан в трей, полоса освобождается. Открыли, и он снова встаёт на место.</li>
+    <li>Если закрыть программу закреплённой, при следующем запуске она сразу встанет к краю.</li>
+    <li>Во время полноэкранного видео или игры панель не лезет поверх.</li>
+  </ul>
+
+  <h2>6. Трей, тема, автозапуск</h2>
+  <h3>Трей</h3>
+  <p>Крестик в окне не закрывает программу, а прячет её в трей: значок с жёлтым стикером справа внизу, у часов. Так напоминания продолжают приходить.</p>
+  <p>Если значка не видно, нажмите на стрелку <b>^</b> рядом с часами. Чтобы значок был всегда на виду, перетащите его из этого меню на панель задач.</p>
+  <ul>
+    <li>Клик по значку — показать или спрятать окно.</li>
+    <li>Правый клик — меню: «Открыть», «Новая задача», «Закрепить сбоку экрана», «Сторона», «Запускать вместе с Windows», «Инструкция», «Проверить обновления», «Папка с задачами и копиями», «Выйти».</li>
+    <li>Чтобы полностью закрыть Stick Pick, выберите <b>«Выйти»</b> в этом меню.</li>
+  </ul>
+  <h3>Тема</h3>
+  <p>Кнопка с луной или солнцем вверху окна переключает светлую и тёмную тему. Правый клик по ней — тема «как в Windows».</p>
+  <h3>Автозапуск</h3>
+  <p>Stick Pick запускается вместе с Windows. Отключить: правый клик по значку в трее → снять галочку «Запускать вместе с Windows».</p>
+</section>
+
+<section>
+  <h2>7. Горячие клавиши</h2>
+  <table>
+    <tr><th>Клавиши</th><th>Что делают</th></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd></td><td>Из любой программы: открыть Stick Pick сразу с полем новой задачи</td></tr>
+    <tr><td><kbd>Enter</kbd> в поле</td><td>Добавить задачу</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>N</kbd></td><td>Перейти к полю новой задачи</td></tr>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Переход между задачами</td></tr>
+    <tr><td><kbd>Пробел</kbd></td><td>Отметить выбранную задачу или вернуть её</td></tr>
+    <tr><td><kbd>Enter</kbd> на задаче</td><td>Открыть задачу с заметкой</td></tr>
+    <tr><td><kbd>F2</kbd></td><td>Переименовать прямо в списке</td></tr>
+    <tr><td><kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd></td><td>Передвинуть задачу выше или ниже</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>Удалить выбранную задачу</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Отменить последнее действие</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Вернуться из задачи к списку, очистить поле</td></tr>
+  </table>
+  <p>Если выбрана задача и вы начали печатать, текст сам уйдёт в поле новой задачи.</p>
+
+  <h2>8. Если что-то не так</h2>
+  <h3>Не приходят уведомления</h3>
+  <ul>
+    <li>Проверьте, что Stick Pick запущен: значок должен быть в трее.</li>
+    <li><b>Параметры → Система → Уведомления:</b> уведомления должны быть включены, и для Stick Pick тоже.</li>
+    <li>Режим <b>«Не беспокоить»</b> (или «Фокусировка») прячет уведомления в центр уведомлений. Выключите его или добавьте Stick Pick в исключения.</li>
+  </ul>
+  <h3>Справа осталась пустая полоса</h3>
+  <p>Так бывает, если Stick Pick закрылся аварийно, будучи закреплённым. Запустите его снова, нажмите 📌 два раза (закрепить и открепить). Если не помогло, перезагрузите компьютер.</p>
+  <h3>Окно пропало</h3>
+  <p>Нажмите <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> или кликните по значку в трее. Если окно ушло за край после отключения второго монитора, Stick Pick сам вернёт его на экран при следующем запуске.</p>
+  <h3>Установщик не запускается</h3>
+  <p>Если Windows показала «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае». Если файл заблокировал антивирус, разрешите его вручную: программа ничего не отправляет в интернет и хранит задачи только у вас.</p>
+  <h3>Пропали задачи</h3>
+  <p>Откройте меню значка → «Папка с задачами и копиями» → папка <code>backups</code>. Закройте Stick Pick («Выйти»), скопируйте нужную копию на место <code>stickpick.json</code> (переименовав её) и запустите программу снова.</p>
+</section>
+
+</body>
+</html>

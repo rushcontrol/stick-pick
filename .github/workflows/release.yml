@@ -1,0 +1,49 @@
+# Сборка установщика на Windows и публикация в GitHub Releases.
+# Запускается, когда в репозиторий отправлен тег вида v1.0.2.
+# Установленные копии Stick Pick находят новую версию здесь и обновляются сами.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Проверить, что версия в package.json совпадает с тегом
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "package.json: $v, тег: ${GITHUB_REF_NAME}"; exit 1; }
+
+      - name: Собрать и опубликовать
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npx electron-builder --win nsis --x64 --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Собрать без публикации (ручной запуск)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stick-Pick-Setup
+          path: |
+            dist/*.exe
+            dist/latest.yml

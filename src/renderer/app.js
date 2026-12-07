@@ -1,0 +1,902 @@
+// Stick Pick — логика окна
+'use strict';
+
+// ---------- хранилище ----------
+// В приложении данные идут через Electron (файл на диске),
+// в обычном браузере (для проверки) — через localStorage.
+const api = window.stickpick || {
+  load: () => JSON.parse(localStorage.getItem('stickpick') || 'null') || { tasks: [], settings: {} },
+  save: (p) => localStorage.setItem('stickpick', JSON.stringify(p)),
+  setTheme: () => {}, minimize: () => {}, toggleMaximize: () => {}, close: () => {},
+  onSystemTheme: (cb) => matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => cb(e.matches)),
+};
+
+const loaded = api.load();
+const state = {
+  tasks: Array.isArray(loaded.tasks) ? loaded.tasks : [],
+  settings: { theme: 'system', doneCollapsed: false, ...(loaded.settings || {}) },
+};
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 250);
+}
+function flushSave() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  api.save({ tasks: state.tasks, settings: state.settings });
+}
+window.addEventListener('beforeunload', () => { if (saveTimer) flushSave(); });
+
+// ---------- утилиты ----------
+const $ = (s) => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const findTask = (id) => state.tasks.find((t) => t.id === id);
+const S = window.Schedule;
+
+// ---------- отмена (Ctrl+Z) ----------
+const undoStack = [];
+function remember() {
+  undoStack.push(JSON.stringify(state.tasks));
+  if (undoStack.length > 60) undoStack.shift();
+}
+function undo() {
+  if (!undoStack.length) { showSnack('Нечего отменять'); return; }
+  state.tasks = JSON.parse(undoStack.pop());
+  pending.forEach((timer) => clearTimeout(timer));
+  pending.clear();
+  hideSnack();
+  render();
+  save();
+  if (detailId) { if (findTask(detailId)) fillDetail(); else closeDetail(); }
+}
+
+// ---------- задачи ----------
+// Только что отмеченные задачи на полсекунды остаются на месте,
+// чтобы было видно, как они вычёркиваются, и потом уезжают вниз.
+const pending = new Map(); // id -> timer
+
+function addTasks(items) {
+  const clean = items
+    .map((x) => (typeof x === 'string' ? { text: x } : x))
+    .map((x) => ({ ...x, text: (x.text || '').trim() }))
+    .filter((x) => x.text);
+  if (!clean.length) return [];
+  remember();
+  const created = clean.map(({ text, reminder }) => ({
+    id: uid(), text, done: false, doneAt: null, createdAt: Date.now(), note: '',
+    reminder: reminder ? { ...reminder, setAt: Date.now() } : null,
+  }));
+  // новые — в конец списка невыполненных
+  const lastActive = findLastIndex(state.tasks, (t) => !t.done);
+  state.tasks.splice(lastActive + 1, 0, ...created);
+  created.forEach((t) => freshIds.add(t.id));
+  render();
+  save();
+  const el = els.get(created[created.length - 1].id);
+  if (el) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  return created;
+}
+
+function findLastIndex(arr, fn) {
+  for (let i = arr.length - 1; i >= 0; i--) if (fn(arr[i])) return i;
+  return -1;
+}
+
+function toggle(id) {
+  const t = findTask(id);
+  if (!t) return;
+  remember();
+  if (pending.has(id)) { clearTimeout(pending.get(id)); pending.delete(id); }
+
+  t.done = !t.done;
+  if (t.done) {
+    t.doneAt = Date.now();
+    pending.set(id, setTimeout(() => { pending.delete(id); render(); }, reduceMotion.matches ? 0 : 650));
+    showSnack(`Готово: ${t.text}`, 'Вернуть', undo);
+    if (!state.tasks.some((x) => !x.done) && state.tasks.length > 1) celebrate();
+  } else {
+    t.doneAt = null;
+    // вернувшаяся задача встаёт наверх списка, чтобы её было видно
+    state.tasks.splice(state.tasks.indexOf(t), 1);
+    state.tasks.unshift(t);
+    hideSnack();
+  }
+  render();
+  save();
+}
+
+function removeTask(id, { quiet = false } = {}) {
+  const t = findTask(id);
+  if (!t) return;
+  remember();
+  state.tasks = state.tasks.filter((x) => x !== t);
+  render();
+  save();
+  if (!quiet) showSnack(`Удалено: ${t.text}`, 'Вернуть', undo);
+}
+
+function setText(id, text) {
+  const t = findTask(id);
+  if (!t) return;
+  text = text.replace(/\s+/g, ' ').trim();
+  if (!text) { removeTask(id); return; }
+  if (text === t.text) return;
+  remember();
+  t.text = text;
+  save();
+}
+
+function clearDone() {
+  const n = state.tasks.filter((t) => t.done).length;
+  if (!n) return;
+  remember();
+  state.tasks = state.tasks.filter((t) => !t.done);
+  render();
+  save();
+  showSnack(`Убрано выполненных: ${n}`, 'Вернуть', undo);
+}
+
+function moveActive(id, delta) {
+  const active = state.tasks.filter((t) => !t.done);
+  const i = active.findIndex((t) => t.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= active.length) return;
+  remember();
+  [active[i], active[j]] = [active[j], active[i]];
+  state.tasks = [...active, ...state.tasks.filter((t) => t.done)];
+  render();
+  save();
+  els.get(id)?.focus();
+}
+
+// ---------- отрисовка ----------
+const els = new Map(); // id -> <li>
+const freshIds = new Set();
+const ul = { active: $('#active'), done: $('#done') };
+
+function createRow(t) {
+  const li = document.createElement('li');
+  li.className = 'task';
+  li.tabIndex = 0;
+  li.dataset.id = t.id;
+  li.innerHTML = `
+    <span class="grip" title="Перетащить"><svg><use href="#i-grip"/></svg></span>
+    <button class="cb" tabindex="-1" aria-label="Отметить"><svg><use href="#i-check"/></svg></button>
+    <div class="t"><div class="text"><span class="mark"></span></div><div class="meta"></div></div>
+    <span class="noteicon" hidden title="Есть заметка"><svg><use href="#i-note"/></svg></span>
+    <div class="acts"><button class="act act-del" tabindex="-1" title="Удалить (Delete)"><svg><use href="#i-trash"/></svg></button></div>`;
+  return li;
+}
+
+function render() {
+  // запоминаем, где строки были, чтобы плавно перевезти их на новые места
+  const before = new Map();
+  els.forEach((el, id) => { const r = el.getBoundingClientRect(); if (r.height) before.set(id, r.top); });
+
+  const active = state.tasks.filter((t) => !t.done || pending.has(t.id));
+  const done = state.tasks.filter((t) => t.done && !pending.has(t.id))
+    .sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+
+  const seen = new Set();
+  const place = (list, parent) => {
+    list.forEach((t, i) => {
+      let el = els.get(t.id);
+      if (!el) { el = createRow(t); els.set(t.id, el); }
+      seen.add(t.id);
+      el.classList.toggle('is-done', !!t.done);
+      el.querySelector('.cb').setAttribute('aria-label', t.done ? 'Вернуть в список' : 'Отметить выполненной');
+      el.setAttribute('aria-checked', String(!!t.done));
+      const mark = el.querySelector('.mark');
+      if (!el.querySelector('.text[contenteditable="true"]') && mark.textContent !== t.text) mark.textContent = t.text;
+      renderChips(el, t);
+      el.querySelector('.noteicon').hidden = !(t.note && t.note.trim());
+      if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null);
+      if (freshIds.has(t.id)) { el.classList.add('enter'); freshIds.delete(t.id); el.addEventListener('animationend', () => el.classList.remove('enter'), { once: true }); }
+    });
+  };
+  place(active, ul.active);
+  place(done, ul.done);
+  els.forEach((el, id) => { if (!seen.has(id)) { el.remove(); els.delete(id); } });
+
+  // FLIP-анимация перемещений
+  if (!reduceMotion.matches) {
+    els.forEach((el, id) => {
+      if (!before.has(id)) return;
+      const r = el.getBoundingClientRect();
+      if (!r.height) return;
+      const dy = before.get(id) - r.top;
+      if (Math.abs(dy) < 1) return;
+      el.style.transition = 'none';
+      el.style.transform = `translateY(${dy}px)`;
+      requestAnimationFrame(() => {
+        el.style.transition = 'transform .34s cubic-bezier(.2,.8,.2,1)';
+        el.style.transform = '';
+        el.addEventListener('transitionend', () => { el.style.transition = ''; }, { once: true });
+      });
+    });
+  }
+
+  renderMeta(active.filter((t) => !t.done).length, state.tasks.filter((t) => t.done).length, done.length);
+}
+
+function renderMeta(openCount, doneCount, doneShown) {
+  const total = openCount + doneCount;
+  $('#count').innerHTML = total ? `<b>${doneCount}</b> из ${total}` : '';
+  const bar = $('#bar');
+  bar.style.width = total ? `${(doneCount / total) * 100}%` : '0';
+  bar.parentElement.classList.toggle('full', total > 0 && doneCount === total);
+
+  const empty = $('#empty');
+  if (total === 0) {
+    empty.innerHTML = 'Здесь пока пусто. Напишите задачу и нажмите <b>Enter</b>.';
+    empty.hidden = false;
+  } else if (openCount === 0 && pending.size === 0) {
+    empty.textContent = 'Всё сделано. Можно выдохнуть.';
+    empty.hidden = false;
+  } else {
+    empty.hidden = true;
+  }
+
+  $('#done-head').hidden = doneShown === 0;
+  $('#done-label').textContent = `Готово, ${doneShown}`;
+  const collapsed = !!state.settings.doneCollapsed;
+  $('#done-toggle').setAttribute('aria-expanded', String(!collapsed));
+  ul.done.classList.toggle('collapsed', collapsed);
+}
+
+// метки времени под задачей
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function renderChips(el, t) {
+  const meta = el.querySelector('.meta');
+  const st = S.status(t);
+  let html = '';
+  if (st) {
+    const time = st.time.replace(/^0(\d)/, '$1');
+    html += `<span class="chip ${st.kind}"><svg><use href="#i-bell"/></svg>${st.prefix ? esc(st.prefix) + ' ' : ''}${time}</span>`;
+    if (st.repeat) html += `<span class="chip"><svg><use href="#i-repeat"/></svg>${esc(st.repeat)}</span>`;
+    if (st.hint) html += `<span class="hint ${st.kind}">${esc(st.hint)}</span>`;
+  }
+  if (meta.innerHTML !== html) meta.innerHTML = html;
+}
+function refreshChips() {
+  els.forEach((el, id) => { const t = findTask(id); if (t) renderChips(el, t); });
+}
+
+// повторяющиеся задачи снова появляются в свой день
+function rollover() {
+  const now = new Date();
+  const today0 = S.startOfDay(now).getTime();
+  let changed = false;
+  state.tasks.forEach((t) => {
+    if (t.done && t.reminder && t.reminder.repeat !== 'once' && (t.doneAt || 0) < today0 && S.occursOn(t.reminder, now)) {
+      t.done = false; t.doneAt = null; changed = true;
+    }
+  });
+  if (changed) { render(); save(); }
+}
+
+// маленькая радость, когда всё сделано
+function celebrate() {
+  if (reduceMotion.matches) return;
+  const layer = $('#confetti');
+  const bar = $('#bar').parentElement.getBoundingClientRect();
+  const dark = document.documentElement.classList.contains('dark');
+  const colors = ['#FFD43B', '#F2B705', '#E5484D', dark ? '#E7EAF1' : '#1E2A44', '#3FB27F'];
+  for (let k = 0; k < 34; k++) {
+    const i = document.createElement('i');
+    i.style.background = colors[k % colors.length];
+    i.style.left = `${bar.left + Math.random() * bar.width}px`;
+    i.style.top = `${bar.top - 4}px`;
+    layer.appendChild(i);
+    const dx = (Math.random() - 0.5) * 140;
+    const dy = 140 + Math.random() * 260;
+    const rot = (Math.random() - 0.5) * 720;
+    i.animate([
+      { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+      { transform: `translate(${dx * 0.6}px, ${-30 - Math.random() * 40}px) rotate(${rot / 3}deg)`, opacity: 1, offset: 0.25 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${rot}deg)`, opacity: 0 },
+    ], { duration: 1100 + Math.random() * 600, easing: 'cubic-bezier(.2,.6,.4,1)' }).onfinish = () => i.remove();
+  }
+}
+
+// ---------- дата ----------
+function renderDate() {
+  const s = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  $('#date').textContent = s.charAt(0).toUpperCase() + s.slice(1);
+}
+function scheduleMidnight() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  setTimeout(() => { renderDate(); rollover(); refreshChips(); scheduleMidnight(); }, next - now);
+}
+
+// ---------- тема ----------
+const sysDark = matchMedia('(prefers-color-scheme: dark)');
+let systemIsDark = sysDark.matches;
+function effectiveDark() {
+  return state.settings.theme === 'dark' || (state.settings.theme === 'system' && systemIsDark);
+}
+function applyTheme() {
+  const dark = effectiveDark();
+  document.documentElement.classList.toggle('dark', dark);
+  const btn = $('#btn-theme');
+  btn.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+  btn.title = (dark ? 'Светлая тема' : 'Тёмная тема') + '\nПравый клик — как в системе';
+  api.setTheme(state.settings.theme);
+}
+api.onSystemTheme((dark) => { systemIsDark = dark; applyTheme(); });
+
+$('#btn-theme').addEventListener('click', () => {
+  state.settings.theme = effectiveDark() ? 'light' : 'dark';
+  applyTheme(); save();
+});
+$('#btn-theme').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  state.settings.theme = 'system';
+  applyTheme(); save();
+  showSnack('Тема как в системе');
+});
+
+// ---------- заголовок окна ----------
+$('#btn-min').addEventListener('click', () => api.minimize());
+$('#btn-close').addEventListener('click', () => { flushSave(); api.close(); });
+$('.titlebar').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) api.toggleMaximize(); });
+// ---------- закрепление сбоку ----------
+function applyDockState(st) {
+  const app = $('.app');
+  app.classList.toggle('docked', !!st.docked);
+  app.classList.toggle('edge-right', st.edge !== 'left');
+  app.classList.toggle('edge-left', st.edge === 'left');
+  const pin = $('#btn-pin');
+  pin.classList.toggle('on', !!st.docked);
+  pin.title = st.docked ? 'Открепить' : 'Закрепить сбоку экрана';
+  pin.setAttribute('aria-pressed', String(!!st.docked));
+}
+let dockState = api.getDock ? api.getDock() : { docked: false, edge: 'right' };
+applyDockState(dockState);
+api.onDockState?.((st) => {
+  const wasDocked = dockState.docked;
+  dockState = st;
+  applyDockState(st);
+  if (st.docked && !wasDocked) showSnack(`Закреплено ${st.edge === 'left' ? 'слева. Ширина — за правый край' : 'справа. Ширина — за левый край'}`);
+});
+$('#btn-pin').addEventListener('click', () => {
+  if (api.toggleDock) api.toggleDock();
+  else { dockState = { ...dockState, docked: !dockState.docked }; applyDockState(dockState); } // проверка в браузере
+});
+
+// ширина закреплённой панели: тянем внутренний край
+$('#dock-grip').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const grip = e.currentTarget;
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('active');
+  document.body.classList.add('resizing');
+  const startX = e.screenX;
+  const startW = window.innerWidth;
+  const sign = dockState.edge === 'left' ? 1 : -1;
+  let w = startW, raf = null;
+  const move = (ev) => {
+    w = Math.round(startW + sign * (ev.screenX - startX));
+    if (!raf) raf = requestAnimationFrame(() => { raf = null; api.resizeDock?.(w); });
+  };
+  const up = () => {
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', up);
+    grip.removeEventListener('pointercancel', up);
+    grip.classList.remove('active');
+    document.body.classList.remove('resizing');
+    if (raf) cancelAnimationFrame(raf);
+    api.resizeDockEnd?.(w);
+  };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', up);
+  grip.addEventListener('pointercancel', up);
+});
+
+// ---------- снэкбар ----------
+let snackTimer = null;
+function showSnack(text, actionLabel, action) {
+  const snack = $('#snack');
+  $('#snack-text').textContent = text;
+  const btn = $('#snack-btn');
+  btn.hidden = !actionLabel;
+  btn.textContent = actionLabel || '';
+  btn.onclick = action ? () => { action(); hideSnack(); } : null;
+  snack.hidden = false;
+  // перезапуск анимации появления
+  snack.style.animation = 'none'; void snack.offsetWidth; snack.style.animation = '';
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(hideSnack, actionLabel ? 5000 : 2200);
+}
+function hideSnack() { clearTimeout(snackTimer); $('#snack').hidden = true; }
+$('#snack').addEventListener('mouseenter', () => clearTimeout(snackTimer));
+$('#snack').addEventListener('mouseleave', () => { snackTimer = setTimeout(hideSnack, 2500); });
+
+// ---------- поле ввода ----------
+const input = $('#add');
+const BULLET = /^\s*(?:[-*•–—]|\d+[.)]|\[[ xх]?\])\s+/i;
+
+let quickOff = false; // пользователь нажал «не напоминать»
+function quickParse() { return quickOff ? null : S.parseQuick(input.value); }
+function updatePreview() {
+  const q = quickParse();
+  $('#preview').hidden = !q;
+  if (q) $('#preview-text').textContent = S.describe(q.reminder);
+}
+input.addEventListener('input', () => { if (!input.value.trim()) quickOff = false; updatePreview(); });
+$('#preview-x').addEventListener('click', () => { quickOff = true; updatePreview(); input.focus(); });
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    const q = quickParse();
+    if (addTasks([q || input.value]).length) { input.value = ''; quickOff = false; updatePreview(); }
+  } else if (e.key === 'Escape') {
+    if (input.value) { input.value = ''; quickOff = false; updatePreview(); } else input.blur();
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    visibleRows()[0]?.focus();
+  }
+});
+// Вставка нескольких строк сразу превращается в несколько задач
+input.addEventListener('paste', (e) => {
+  const text = e.clipboardData.getData('text');
+  if (!/\r?\n/.test(text.trim())) return;
+  e.preventDefault();
+  const lines = text.split(/\r?\n/).map((l) => l.replace(BULLET, ''));
+  const made = addTasks(lines);
+  if (made.length) showSnack(`Добавлено задач: ${made.length}`, 'Отменить', undo);
+});
+
+// ---------- строки: клики ----------
+function rowOf(node) { return node.closest?.('.task'); }
+
+document.addEventListener('click', (e) => {
+  const row = rowOf(e.target);
+  if (!row) return;
+  if (e.target.closest('.cb')) { toggle(row.dataset.id); return; }
+  if (e.target.closest('.act-del')) { removeTask(row.dataset.id); return; }
+  if (e.target.closest('.t, .noteicon') && !e.target.closest('[contenteditable="true"]')) openDetail(row.dataset.id);
+});
+
+$('#done-toggle').addEventListener('click', () => {
+  state.settings.doneCollapsed = !state.settings.doneCollapsed;
+  render(); save();
+});
+$('#done-clear').addEventListener('click', clearDone);
+
+// ---------- редактирование текста ----------
+function startEdit(row) {
+  const t = findTask(row.dataset.id);
+  if (!t) return;
+  const box = row.querySelector('.text');
+  box.contentEditable = 'true';
+  box.textContent = t.text;
+  box.focus();
+  const sel = getSelection(); sel.selectAllChildren(box); sel.collapseToEnd();
+
+  const finish = (commit) => {
+    box.removeEventListener('keydown', onKey);
+    box.removeEventListener('blur', onBlur);
+    const text = box.textContent;
+    box.contentEditable = 'false';
+    box.innerHTML = '<span class="mark"></span>';
+    box.firstChild.textContent = t.text;
+    if (commit) setText(t.id, text);
+    render();
+    if (findTask(t.id)) els.get(t.id)?.focus();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    e.stopPropagation();
+  };
+  const onBlur = () => finish(true);
+  box.addEventListener('keydown', onKey);
+  box.addEventListener('blur', onBlur);
+  // вставка только простым текстом
+  box.addEventListener('paste', (e) => {
+    e.preventDefault();
+    document.execCommand('insertText', false, e.clipboardData.getData('text').replace(/\s+/g, ' '));
+  }, { once: true });
+}
+
+// ---------- клавиатура ----------
+function visibleRows() {
+  return [...document.querySelectorAll('#active .task, #done:not(.collapsed) .task')];
+}
+
+document.addEventListener('keydown', (e) => {
+  const inEditable = e.target.isContentEditable || e.target === input || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT';
+  if (detailId && e.key === 'Escape') { e.preventDefault(); closeDetail(); return; }
+
+  // Ctrl+Z — отмена; в непустом поле ввода работает обычная отмена текста
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
+    if (inEditable && (e.target.textContent || e.target.value)) return;
+    e.preventDefault(); undo(); return;
+  }
+  // Ctrl+N — к полю новой задачи
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyN') { e.preventDefault(); focusAdd(); return; }
+
+  const row = e.target.classList?.contains('task') ? e.target : null;
+  if (!row) return;
+  const id = row.dataset.id;
+  const rows = visibleRows();
+  const i = rows.indexOf(row);
+
+  switch (e.key) {
+    case ' ':
+      e.preventDefault(); toggle(id); row.focus(); break;
+    case 'Enter':
+      e.preventDefault(); openDetail(id); break;
+    case 'F2':
+      e.preventDefault(); startEdit(row); break;
+    case 'Delete': case 'Backspace': {
+      e.preventDefault();
+      const next = rows[i + 1] || rows[i - 1];
+      removeTask(id);
+      (next && next.isConnected ? next : input).focus();
+      break;
+    }
+    case 'ArrowUp':
+      e.preventDefault();
+      if (e.altKey) moveActive(id, -1);
+      else (rows[i - 1] || input).focus();
+      break;
+    case 'ArrowDown':
+      e.preventDefault();
+      if (e.altKey) moveActive(id, 1);
+      else rows[i + 1]?.focus();
+      break;
+    case 'Escape':
+      input.focus(); break;
+    default:
+      // начали печатать на строке — текст уходит в поле новой задачи
+      if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) input.focus();
+  }
+});
+
+// ---------- перетаскивание ----------
+ul.active.addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest('.grip');
+  if (!grip || e.button !== 0) return;
+  const row = rowOf(grip);
+  if (!row || row.classList.contains('is-done')) return;
+  e.preventDefault();
+  startDrag(row, e);
+});
+
+function startDrag(row, e) {
+  const rows = [...ul.active.children];
+  const from = rows.indexOf(row);
+  const rects = rows.map((r) => r.getBoundingClientRect());
+  const h = rects[from].height;
+  const scroller = $('#scroll');
+  const startY = e.clientY;
+  const startScroll = scroller.scrollTop;
+  let to = from;
+  let lastY = e.clientY;
+  let raf = null;
+
+  row.setPointerCapture(e.pointerId);
+  row.classList.add('dragging');
+  ul.active.classList.add('sorting');
+  document.body.classList.add('drag-active');
+
+  const update = () => {
+    const dy = lastY - startY + (scroller.scrollTop - startScroll);
+    row.style.transform = `translateY(${dy}px)`;
+    const center = rects[from].top + h / 2 + dy;
+    to = from;
+    rows.forEach((r, k) => {
+      if (k === from) return;
+      const mid = rects[k].top + rects[k].height / 2;
+      if (k < from && center < mid) to = Math.min(to, k);
+      if (k > from && center > mid) to = Math.max(to, k);
+    });
+    rows.forEach((r, k) => {
+      if (k === from) return;
+      let shift = 0;
+      if (from < to && k > from && k <= to) shift = -h;
+      if (from > to && k < from && k >= to) shift = h;
+      r.style.transform = shift ? `translateY(${shift}px)` : '';
+    });
+  };
+
+  // автопрокрутка у краёв списка
+  const autoscroll = () => {
+    const box = scroller.getBoundingClientRect();
+    const edge = 36;
+    if (lastY < box.top + edge) scroller.scrollTop -= 8;
+    else if (lastY > box.bottom - edge) scroller.scrollTop += 8;
+    update();
+    raf = requestAnimationFrame(autoscroll);
+  };
+  raf = requestAnimationFrame(autoscroll);
+
+  const move = (ev) => { lastY = ev.clientY; };
+  const end = () => {
+    cancelAnimationFrame(raf);
+    row.removeEventListener('pointermove', move);
+    row.removeEventListener('pointerup', end);
+    row.removeEventListener('pointercancel', end);
+    ul.active.classList.remove('sorting');
+    document.body.classList.remove('drag-active');
+    rows.forEach((r) => { r.style.transition = 'none'; r.style.transform = ''; });
+    row.classList.remove('dragging');
+    if (to !== from) {
+      remember();
+      const ids = rows.map((r) => r.dataset.id);
+      const [moved] = ids.splice(from, 1);
+      ids.splice(to, 0, moved);
+      const byId = new Map(state.tasks.map((t) => [t.id, t]));
+      const activeOrdered = ids.map((x) => byId.get(x)).filter(Boolean);
+      state.tasks = [...activeOrdered, ...state.tasks.filter((t) => !ids.includes(t.id))];
+      render();
+      save();
+    }
+    requestAnimationFrame(() => rows.forEach((r) => { r.style.transition = ''; }));
+    row.focus({ preventScroll: true });
+  };
+  row.addEventListener('pointermove', move);
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+}
+
+// ---------- экран задачи ----------
+let detailId = null;
+let detailSnapshotTaken = false; // одна точка отмены на всё редактирование
+const dt = {
+  view: $('#detail'), list: $('#list-view'), app: $('.app'),
+  text: $('#dt-text'), note: $('#dt-note'), cb: $('#dt-cb'),
+  off: $('#rem-off'), on: $('#rem-on'), time: $('#rem-time'), days: $('#rem-days'), desc: $('#rem-desc'),
+  saved: $('#dt-saved'),
+};
+const curTask = () => (detailId ? findTask(detailId) : null);
+
+function touch() {
+  if (!detailSnapshotTaken) { remember(); detailSnapshotTaken = true; }
+}
+function changed() {
+  save();
+  dt.saved.classList.add('pulse');
+  setTimeout(() => dt.saved.classList.remove('pulse'), 220);
+}
+function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+
+function openDetail(id) {
+  if (!findTask(id)) return;
+  detailId = id;
+  detailSnapshotTaken = false;
+  fillDetail();
+  dt.list.hidden = true;
+  dt.view.hidden = false;
+  dt.app.classList.add('in-detail');
+  dt.view.classList.remove('slide-in-right'); void dt.view.offsetWidth; dt.view.classList.add('slide-in-right');
+  hideSnack();
+  const t = curTask();
+  dt.note.focus();
+  dt.note.setSelectionRange(t.note.length, t.note.length);
+}
+
+function closeDetail() {
+  const id = detailId;
+  const t = curTask();
+  if (t && !t.text.trim()) t.text = dt.text.dataset.orig || 'Без названия';
+  detailId = null;
+  dt.view.hidden = true;
+  dt.list.hidden = false;
+  dt.app.classList.remove('in-detail');
+  dt.list.classList.remove('slide-in-left'); void dt.list.offsetWidth; dt.list.classList.add('slide-in-left');
+  render();
+  if (saveTimer) flushSave();
+  const el = els.get(id);
+  if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } else input.focus();
+}
+
+function fillDetail() {
+  const t = curTask();
+  if (!t) return;
+  dt.view.classList.toggle('is-done', !!t.done);
+  dt.cb.setAttribute('aria-label', t.done ? 'Вернуть в список' : 'Отметить выполненной');
+  if (dt.text.value !== t.text) dt.text.value = t.text;
+  dt.text.dataset.orig = t.text;
+  if (dt.note.value !== (t.note || '')) dt.note.value = t.note || '';
+  requestAnimationFrame(() => autosize(dt.text));
+  fillReminder();
+}
+
+function fillReminder() {
+  const r = curTask()?.reminder;
+  dt.off.hidden = !!r;
+  dt.on.hidden = !r;
+  if (!r) return;
+  if (dt.time.value !== r.time) dt.time.value = r.time;
+  dt.on.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.repeat === r.repeat)));
+  dt.days.hidden = r.repeat !== 'days';
+  dt.days.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((r.days || []).includes(Number(b.dataset.day)))));
+  updateRemDesc();
+}
+function updateRemDesc() {
+  const t = curTask();
+  if (!t || !t.reminder) return;
+  const next = S.nextOccurrence(t.reminder, new Date());
+  let text = S.describe(t.reminder);
+  if (t.reminder.repeat === 'once' && next && next < new Date()) text += ', уже прошло';
+  dt.desc.textContent = text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// для разового напоминания: сегодня, если время ещё впереди, иначе завтра
+function onceDate(time) {
+  const now = new Date();
+  return S.ymd(S.at(now, time) > now ? now : S.addDays(now, 1));
+}
+function setReminder(patch) {
+  const t = curTask();
+  if (!t) return;
+  touch();
+  const r = { ...(t.reminder || {}), ...patch, setAt: Date.now() };
+  if (r.repeat === 'once') r.date = onceDate(r.time);
+  t.reminder = r;
+  fillReminder();
+  changed();
+}
+
+dt.text.addEventListener('input', () => {
+  const t = curTask(); if (!t) return;
+  touch();
+  t.text = dt.text.value.replace(/\s*\n\s*/g, ' ');
+  autosize(dt.text);
+  if (t.text.trim()) changed();
+});
+dt.text.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); dt.note.focus(); }
+});
+dt.text.addEventListener('blur', () => {
+  const t = curTask(); if (!t) return;
+  t.text = t.text.replace(/\s+/g, ' ').trim() || dt.text.dataset.orig || 'Без названия';
+  dt.text.value = t.text;
+  changed();
+});
+
+dt.note.addEventListener('input', () => {
+  const t = curTask(); if (!t) return;
+  touch();
+  t.note = dt.note.value;
+  changed();
+});
+// списки в заметке продолжаются сами: «- пункт» + Enter → «- »
+dt.note.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  const ta = dt.note;
+  const pos = ta.selectionStart;
+  const lineStart = ta.value.lastIndexOf('\n', pos - 1) + 1;
+  const line = ta.value.slice(lineStart, pos);
+  const m = line.match(/^(\s*)([-•*]|\d+[.)])\s+/);
+  if (!m) return;
+  e.preventDefault();
+  if (line.trim() === m[0].trim()) {
+    // пустой пункт — заканчиваем список
+    ta.setRangeText('', lineStart, pos, 'end');
+  } else {
+    const num = /\d/.test(m[2]) ? `${parseInt(m[2], 10) + 1}${m[2].slice(-1)}` : m[2];
+    ta.setRangeText(`\n${m[1]}${num} `, pos, ta.selectionEnd, 'end');
+  }
+  ta.dispatchEvent(new Event('input'));
+});
+
+dt.cb.addEventListener('click', () => { if (detailId) { toggle(detailId); fillDetail(); } });
+$('#dt-back').addEventListener('click', closeDetail);
+$('#dt-del').addEventListener('click', () => {
+  const id = detailId;
+  closeDetail();
+  removeTask(id);
+});
+
+$('#rem-add').addEventListener('click', () => {
+  const now = new Date();
+  const h = (now.getHours() + 1) % 24;
+  setReminder({ time: `${String(h).padStart(2, '0')}:00`, repeat: 'once', days: [] });
+  dt.time.focus();
+});
+// поле времени: всегда 24 часа; понимает «9», «930», «9.30», «18:5»
+function normTime(v) {
+  const digits = String(v).trim().replace(/[^\d:.,\s]/g, '');
+  let h, m;
+  const sep = digits.match(/^(\d{1,2})\s*[:.,\s]\s*(\d{1,2})$/);
+  if (sep) { h = +sep[1]; m = +sep[2]; }
+  else if (/^\d{1,2}$/.test(digits)) { h = +digits; m = 0; }
+  else if (/^\d{3,4}$/.test(digits)) { h = +digits.slice(0, -2); m = +digits.slice(-2); }
+  else return null;
+  if (h > 23 || m > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+function commitTime() {
+  const t = normTime(dt.time.value);
+  const cur = curTask()?.reminder;
+  if (!t) { if (cur) dt.time.value = cur.time; return; }
+  dt.time.value = t;
+  if (cur && cur.time !== t) setReminder({ time: t });
+}
+dt.time.addEventListener('blur', commitTime);
+dt.time.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); commitTime(); dt.time.select(); }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    const [h, m] = (normTime(dt.time.value) || curTask()?.reminder?.time || '09:00').split(':').map(Number);
+    const step = (e.shiftKey ? 60 : 15) * (e.key === 'ArrowUp' ? 1 : -1);
+    let total = h * 60 + m;
+    total = e.shiftKey ? total + step : Math.round((total + step) / 15) * 15;
+    total = ((total % 1440) + 1440) % 1440;
+    dt.time.value = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    commitTime();
+  }
+});
+dt.time.addEventListener('focus', () => dt.time.select());
+dt.on.querySelector('.seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const patch = { repeat: b.dataset.repeat };
+  const cur = curTask()?.reminder;
+  if (b.dataset.repeat === 'days' && !(cur?.days || []).length) patch.days = [new Date().getDay()];
+  setReminder(patch);
+});
+dt.days.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = Number(b.dataset.day);
+  const cur = new Set(curTask()?.reminder?.days || []);
+  if (cur.has(d)) { if (cur.size === 1) return; cur.delete(d); } else cur.add(d);
+  setReminder({ days: [...cur] });
+});
+$('#rem-remove').addEventListener('click', () => {
+  const t = curTask(); if (!t) return;
+  touch();
+  t.reminder = null;
+  fillReminder();
+  changed();
+  $('#rem-add').focus();
+});
+
+// ---------- обновление ----------
+function applyUpdate(st) {
+  const ready = st && st.status === 'ready';
+  $('#update').hidden = !ready;
+  if (ready) $('#update-text').textContent = `Готова версия ${st.version}. Задачи сохранятся`;
+}
+applyUpdate(api.getUpdate?.());
+api.onUpdateState?.(applyUpdate);
+$('#update-btn').addEventListener('click', () => { flushSave(); api.installUpdate?.(); });
+
+// ---------- старт ----------
+function focusAdd() {
+  if (detailId) closeDetail();
+  input.focus();
+  input.select();
+}
+api.onFocusAdd?.(focusAdd);
+
+// из уведомлений
+api.onTaskDone?.((id) => { const t = findTask(id); if (t && !t.done) toggle(id); });
+api.onTaskOpen?.((id) => { if (findTask(id)) openDetail(id); });
+api.onReminderFired?.((ids) => {
+  refreshChips();
+  ids.forEach((id) => {
+    const el = els.get(id);
+    if (!el) return;
+    el.classList.remove('ring'); void el.offsetWidth; el.classList.add('ring');
+    el.addEventListener('animationend', () => el.classList.remove('ring'), { once: true });
+  });
+});
+
+applyTheme();
+renderDate();
+scheduleMidnight();
+window.addEventListener('focus', () => { renderDate(); rollover(); refreshChips(); });
+setInterval(() => { rollover(); refreshChips(); if (detailId) updateRemDesc(); }, 20 * 1000);
+rollover();
+render();
+input.focus();

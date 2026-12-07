@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Stick Pick — макет</title>
+<style>
+  @font-face{font-family:Onest;src:url(fonts/onest-cyrillic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:Onest;src:url(fonts/onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+  @font-face{font-family:Unbounded;src:url(fonts/unbounded-cyrillic-wght-normal.woff2) format("woff2");font-weight:200 900;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+  @font-face{font-family:Unbounded;src:url(fonts/unbounded-latin-wght-normal.woff2) format("woff2");font-weight:200 900}
+
+  :root{
+    --sticky:#FFD43B; --sticky-deep:#F2B705; --redpen:#E5484D; --ink-navy:#1E2A44;
+    --ui:Onest, "Segoe UI Variable", "Segoe UI", sans-serif;
+    --display:Unbounded, Onest, sans-serif;
+  }
+  .light{
+    --surface:#FFFFFF; --surface-2:#F3F5F8; --line:#E3E7EE;
+    --ink:#1E2A44; --ink-2:#4A5672; --muted:#8A93A6;
+    --hover:#F6F8FB; --done:#7A8397; --chip:#EEF1F6; --chip-ink:#4A5672;
+    --shadow:0 1px 2px rgba(30,42,68,.06), 0 24px 48px -20px rgba(30,42,68,.28);
+  }
+  .dark{
+    --surface:#171B24; --surface-2:#1F2430; --line:#2A3141;
+    --ink:#E7EAF1; --ink-2:#A9B1C3; --muted:#6E778B;
+    --hover:#1D222D; --done:#7F889C; --chip:#242A37; --chip-ink:#A9B1C3;
+    --shadow:0 0 0 1px rgba(255,255,255,.02), 0 28px 56px -18px rgba(0,0,0,.7);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--ui);background:#E6E9EF;color:#1E2A44;-webkit-font-smoothing:antialiased}
+  .board{width:1780px;padding:60px 64px 68px;display:grid;grid-template-columns:330px 380px 380px 440px;gap:44px;align-items:start}
+  .label{font:500 13px var(--ui);color:#6E778B;margin-bottom:14px}
+
+  /* brand */
+  .brand{display:flex;flex-direction:column;gap:34px}
+  .hero-logo{width:196px;height:196px;display:block}
+  .wordmark{font:700 40px/1 var(--display);letter-spacing:-.03em;color:var(--ink-navy)}
+  .tag{font:450 16px/1.5 var(--ui);color:#4A5672;max-width:290px;margin-top:14px}
+  .sizes{display:flex;align-items:flex-end;gap:22px}
+  .sizes figure{display:flex;flex-direction:column;align-items:center;gap:8px;font:500 12px var(--ui);color:#8A93A6}
+  .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .sw{height:58px;border-radius:10px;display:flex;flex-direction:column;justify-content:flex-end;padding:7px 8px;font:600 11px/1.25 var(--ui)}
+  .sw small{font-weight:450;opacity:.75}
+
+  /* window */
+  .win{background:var(--surface);color:var(--ink);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;
+       height:730px;display:flex;flex-direction:column;position:relative}
+  .titlebar{height:40px;display:flex;align-items:center;padding:0 6px 0 14px;gap:9px;flex:none}
+  .titlebar .name{font:600 13px var(--ui)}
+  .titlebar .sp{flex:1}
+  .tb-btn{width:32px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--muted)}
+  .tb-btn.on{background:var(--sticky);color:var(--ink-navy)}
+  .tb-btn svg{width:16px;height:16px}
+  .head{padding:14px 22px 0}
+  .day{font:650 24px/1.1 var(--display);letter-spacing:-.035em;display:flex;align-items:baseline;justify-content:space-between}
+  .count{font:600 14px var(--ui);letter-spacing:0;color:var(--muted)}
+  .count b{color:var(--ink);font-weight:700}
+  .date{font:450 14px var(--ui);color:var(--muted);margin-top:6px}
+  .bar{height:3px;background:var(--surface-2);border-radius:3px;margin-top:14px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--sticky-deep);border-radius:3px}
+
+  .add{margin:14px 12px 4px;height:44px;border-radius:10px;display:flex;align-items:center;gap:11px;padding:0 12px;
+       color:var(--muted);font:450 15px var(--ui);border:1.5px solid var(--line)}
+  .add.focus{border-color:var(--sticky-deep);color:var(--ink);box-shadow:0 0 0 4px rgba(255,212,59,.25)}
+  .add .plus{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+  .add .cur{width:1.5px;height:18px;background:var(--ink);margin-left:-8px}
+  .add kbd{margin-left:auto}
+  kbd{font:600 11px var(--ui);color:var(--muted);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 6px;background:var(--surface)}
+
+  .list{padding:6px 8px;flex:1;overflow:hidden}
+  .task{display:flex;align-items:flex-start;gap:11px;padding:10px 8px;border-radius:9px;position:relative}
+  .task.hover{background:var(--hover)}
+  .grip{width:8px;color:var(--muted);opacity:0;margin-top:4px;flex:none}
+  .task.hover .grip{opacity:.8}
+  .cb{width:20px;height:20px;border-radius:6px;border:1.75px solid #B7BFCE;flex:none;margin-top:1px;display:grid;place-items:center}
+  .dark .cb{border-color:#4A5366}
+  .cb.done{background:var(--sticky);border-color:var(--sticky);transform:rotate(-4deg)}
+  .cb.done svg{width:13px;height:13px;color:var(--ink-navy)}
+  .t{flex:1;min-width:0}
+  .t p{font:500 15px/1.4 var(--ui)}
+  .meta{display:flex;align-items:center;gap:8px;margin-top:6px;font:450 12.5px var(--ui);color:var(--muted)}
+  .chip{display:inline-flex;align-items:center;gap:5px;height:23px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--chip-ink);font:600 12px var(--ui);font-variant-numeric:tabular-nums}
+  .chip svg{width:12px;height:12px}
+  .chip.soon{background:var(--sticky);color:var(--ink-navy)}
+  .chip.late{background:rgba(229,72,77,.12);color:var(--redpen)}
+  .meta .late-t{color:var(--redpen)}
+  .acts{display:flex;gap:2px;opacity:0;margin-top:-3px}
+  .task.hover .acts{opacity:1}
+  .acts span{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--ink-2)}
+  .acts svg{width:16px;height:16px}
+  .noteicon{color:var(--muted);margin-top:3px}
+  .noteicon svg{width:15px;height:15px}
+
+  .sec{display:flex;align-items:center;gap:7px;padding:18px 10px 4px 10px;font:600 13px var(--ui);color:var(--muted)}
+  .sec .ln{flex:1;height:1px;background:var(--line)}
+  .sec svg{width:13px;height:13px}
+  .sec .clr{font-weight:500}
+
+  /* the one bold thing: a hand-drawn marker strike */
+  .task.isdone p{color:var(--done)}
+  .strike{position:relative;display:inline}
+  .strike::after{content:"";position:absolute;left:-3px;right:-4px;top:52%;height:9px;transform:translateY(-50%);
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1 6.2C14 4.6 24 5.4 36 4.9S62 3.8 74 4.6 92 5.6 99 3.8' fill='none' stroke='%23F2B705' stroke-width='3' stroke-opacity='.9' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%}
+
+  .foot{height:38px;border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 16px;font:450 12px var(--ui);color:var(--muted);flex:none}
+
+  .snack{position:absolute;left:12px;right:12px;bottom:50px;height:46px;border-radius:10px;background:var(--ink);color:var(--surface);
+         display:flex;align-items:center;padding:0 6px 0 14px;font:500 13.5px var(--ui);gap:10px;box-shadow:0 12px 30px -10px rgba(0,0,0,.5)}
+  .snack .u{margin-left:auto;background:var(--sticky);color:var(--ink-navy);font-weight:650;padding:7px 12px;border-radius:7px}
+  .resize{position:absolute;left:0;top:40px;bottom:0;width:5px;background:linear-gradient(90deg,var(--sticky) 0 2px,transparent 2px)}
+
+  /* detail */
+  .detail .back{display:flex;align-items:center;gap:6px;color:var(--ink-2);font:500 14px var(--ui);padding:6px 16px 0}
+  .detail .back svg{width:16px;height:16px}
+  .dt-title{display:flex;gap:12px;align-items:flex-start;padding:16px 22px 4px}
+  .dt-title p{font:650 20px/1.3 var(--display);letter-spacing:-.03em}
+  .field{margin:14px 14px 0;background:var(--surface-2);border-radius:10px;padding:12px 12px 12px 14px}
+  .row{display:flex;align-items:center;gap:10px;font:600 14px var(--ui)}
+  .row svg{width:17px;height:17px;color:var(--ink-2)}
+  .row .time{margin-left:auto;font:650 16px var(--ui);font-variant-numeric:tabular-nums;background:var(--surface);padding:5px 11px;border-radius:7px;border:1px solid var(--line)}
+  .seg{display:flex;gap:2px;margin-top:12px;background:var(--surface);padding:3px;border-radius:8px;border:1px solid var(--line)}
+  .seg span{flex:1;text-align:center;font:550 12.5px var(--ui);padding:6px 0;border-radius:6px;color:var(--ink-2)}
+  .seg span.on{background:var(--ink);color:var(--surface)}
+  .days{display:flex;gap:5px;margin-top:10px}
+  .days span{flex:1;height:30px;border-radius:7px;display:grid;place-items:center;font:600 12px var(--ui);background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+  .days span.on{background:var(--sticky);border-color:var(--sticky);color:var(--ink-navy)}
+  .note{margin:14px 14px 0;padding:14px 16px;border-radius:10px;flex:1;font:450 15px/1.65 var(--ui);color:var(--ink);
+        background:#FFF8D6}
+  .note .ph{color:#9A8A4A;font-weight:500;font-size:13px;margin-bottom:6px}
+  .note .caret{display:inline-block;width:1.5px;height:18px;background:var(--ink);vertical-align:-3px}
+  .note li{margin-left:18px}
+  .saved{padding:10px 18px 14px;font:450 12px var(--ui);color:var(--muted);display:flex;gap:7px;align-items:center}
+  .saved i{width:6px;height:6px;border-radius:50%;background:#3FB27F}
+
+  /* windows toast */
+  .toast{width:390px;background:#2C2C2C;color:#fff;border-radius:8px;padding:14px 16px;box-shadow:0 22px 50px -12px rgba(0,0,0,.5);margin-top:26px;font-family:"Segoe UI",var(--ui)}
+  .toast .top{display:flex;align-items:center;gap:8px;font:450 12px var(--ui);color:#C8C8C8}
+  .toast .body{display:flex;gap:12px;margin-top:12px}
+  .toast h4{font:600 15px var(--ui)}
+  .toast p{font:400 13px/1.45 var(--ui);color:#D4D4D4;margin-top:3px}
+  .toast .btns{display:flex;gap:8px;margin-top:14px}
+  .toast .btns span{flex:1;text-align:center;background:#3D3D3D;border-radius:5px;padding:8px 0;font:500 13px var(--ui)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <path d="M13 5h38a8 8 0 0 1 8 8v26.5L39.5 59H13a8 8 0 0 1-8-8V13a8 8 0 0 1 8-8z" fill="#FFD43B"/>
+      <path d="M59 39.5H46a6.5 6.5 0 0 0-6.5 6.5v13z" fill="#F2B705"/>
+      <path d="M17.5 31l9 9L46.5 18.5" fill="none" stroke="#1E2A44" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></g></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></g></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v11l-5 5H5z"/><path d="M9 9h6M9 13h4"/></g></symbol>
+    <symbol id="i-grip" viewBox="0 0 8 14"><g fill="currentColor"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></g></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="board">
+
+  <section class="brand">
+    <div>
+      <div class="label">Логотип</div>
+      <svg class="hero-logo"><use href="#logo"/></svg>
+    </div>
+    <div>
+      <div class="wordmark">Stick Pick</div>
+      <p class="tag">Список дел сбоку экрана. Отмечаете — вычёркивается, подходит время — напоминает.</p>
+    </div>
+    <div>
+      <div class="label">Иконка в панели задач и трее</div>
+      <div class="sizes">
+        <figure><svg width="64" height="64"><use href="#logo"/></svg>64</figure>
+        <figure><svg width="32" height="32"><use href="#logo"/></svg>32</figure>
+        <figure><svg width="24" height="24"><use href="#logo"/></svg>24</figure>
+        <figure><svg width="16" height="16"><use href="#logo"/></svg>16</figure>
+      </div>
+    </div>
+    <div>
+      <div class="label">Цвета</div>
+      <div class="swatches">
+        <div class="sw" style="background:#FFD43B;color:#1E2A44">Стикер<small>#FFD43B</small></div>
+        <div class="sw" style="background:#1E2A44;color:#fff">Чернила<small>#1E2A44</small></div>
+        <div class="sw" style="background:#E5484D;color:#fff">Красная ручка<small>#E5484D</small></div>
+        <div class="sw" style="background:#fff;color:#1E2A44;box-shadow:inset 0 0 0 1px #D8DDE6">Бумага<small>#FFFFFF</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="label">Светлая тема, обычное окно</div>
+    <div class="win light">
+      <div class="titlebar">
+        <svg width="18" height="18"><use href="#logo"/></svg>
+        <span class="name">Stick Pick</span><span class="sp"></span>
+        <span class="tb-btn" title="Тёмная тема"><svg><use href="#i-moon"/></svg></span>
+        <span class="tb-btn" title="Закрепить сбоку"><svg><use href="#i-pin"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-min"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-x"/></svg></span>
+      </div>
+      <div class="head">
+        <div class="day">Сегодня <span class="count"><b>3</b> из 7</span></div>
+        <div class="date">Понедельник, 7 декабря</div>
+        <div class="bar"><i style="width:43%"></i></div>
+      </div>
+      <div class="add focus"><span class="plus"><svg width="16" height="16"><use href="#i-plus"/></svg></span><span class="cur"></span>Новая задача<kbd>Enter</kbd></div>
+      <div class="list">
+        <div class="task"><span class="grip"><svg width="8" height="14"><use href="#i-grip"/></svg></span><span class="cb"></span>
+          <div class="t"><p>Позвонить в стоматологию и перенести запись</p>
+            <div class="meta"><span class="chip late"><svg><use href="#i-bell"/></svg>11:00</span><span class="late-t">просрочено</span></div></div></div>
+        <div class="task hover"><span class="grip"><svg width="8" height="14"><use href="#i-grip"/></svg></span><span class="cb"></span>
+          <div class="t"><p>Отправить отчёт Марине</p>
+            <div class="meta"><span class="chip soon"><svg><use href="#i-bell"/></svg>15:00</span>через 20 минут</div></div>
+          <div class="acts"><span title="Напоминание"><svg><use href="#i-bell"/></svg></span><span title="Заметка"><svg><use href="#i-note"/></svg></span></div></div>
+        <div class="task"><span class="grip"><svg width="8" height="14"><use href="#i-grip"/></svg></span><span class="cb"></span>
+          <div class="t"><p>Выпить витамины</p>
+            <div class="meta"><span class="chip"><svg><use href="#i-bell"/></svg>18:30</span><span class="chip"><svg><use href="#i-repeat"/></svg>пн, ср, пт</span></div></div></div>
+        <div class="task"><span class="grip"><svg width="8" height="14"><use href="#i-grip"/></svg></span><span class="cb"></span>
+          <div class="t"><p>Купить подарок Лёше</p></div><span class="noteicon" title="Есть заметка"><svg><use href="#i-note"/></svg></span></div>
+
+        <div class="sec"><svg><use href="#i-chev"/></svg>Готово, 3<span class="ln"></span><span class="clr">Убрать</span></div>
+        <div class="task isdone"><span class="grip"></span><span class="cb done"><svg><use href="#i-check"/></svg></span><div class="t"><p><span class="strike">Зарядка</span></p></div></div>
+        <div class="task isdone"><span class="grip"></span><span class="cb done"><svg><use href="#i-check"/></svg></span><div class="t"><p><span class="strike">Ответить на письма</span></p></div></div>
+        <div class="task isdone"><span class="grip"></span><span class="cb done"><svg><use href="#i-check"/></svg></span><div class="t"><p><span class="strike">Оплатить интернет</span></p></div></div>
+      </div>
+      <div class="foot"><kbd>Ctrl</kbd><kbd>Z</kbd>&nbsp;отменить последнее действие</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="label">Тёмная тема, закреплено справа</div>
+    <div class="win dark">
+      <div class="resize"></div>
+      <div class="titlebar">
+        <svg width="18" height="18"><use href="#logo"/></svg>
+        <span class="name">Stick Pick</span><span class="sp"></span>
+        <span class="tb-btn" title="Светлая тема"><svg><use href="#i-sun"/></svg></span>
+        <span class="tb-btn on" title="Открепить"><svg><use href="#i-pin"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-min"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-x"/></svg></span>
+      </div>
+      <div class="head">
+        <div class="day">Сегодня <span class="count"><b>4</b> из 7</span></div>
+        <div class="date">Понедельник, 7 декабря</div>
+        <div class="bar"><i style="width:57%"></i></div>
+      </div>
+      <div class="add"><span class="plus"><svg width="16" height="16"><use href="#i-plus"/></svg></span>Новая задача<kbd>Enter</kbd></div>
+      <div class="list">
+        <div class="task"><span class="grip"></span><span class="cb"></span>
+          <div class="t"><p>Позвонить в стоматологию и перенести запись</p>
+            <div class="meta"><span class="chip late"><svg><use href="#i-bell"/></svg>11:00</span><span class="late-t">просрочено</span></div></div></div>
+        <div class="task"><span class="grip"></span><span class="cb"></span>
+          <div class="t"><p>Выпить витамины</p>
+            <div class="meta"><span class="chip"><svg><use href="#i-bell"/></svg>18:30</span><span class="chip"><svg><use href="#i-repeat"/></svg>пн, ср, пт</span></div></div></div>
+        <div class="task"><span class="grip"></span><span class="cb"></span>
+          <div class="t"><p>Купить подарок Лёше</p></div><span class="noteicon"><svg><use href="#i-note"/></svg></span></div>
+        <div class="sec"><svg><use href="#i-chev"/></svg>Готово, 4<span class="ln"></span><span class="clr">Убрать</span></div>
+        <div class="task isdone"><span class="grip"></span><span class="cb done"><svg><use href="#i-check"/></svg></span><div class="t"><p><span class="strike">Отправить отчёт Марине</span></p></div></div>
+        <div class="task isdone"><span class="grip"></span><span class="cb done"><svg><use href="#i-check"/></svg></span><div class="t"><p><span class="strike">Зарядка</span></p></div></div>
+        <div class="task isdone"><span class="grip"></span><span class="cb done"><svg><use href="#i-check"/></svg></span><div class="t"><p><span class="strike">Ответить на письма</span></p></div></div>
+      </div>
+      <div class="snack">Готово: отчёт Марине<span class="u">Вернуть</span></div>
+      <div class="foot">Потяните левый край, чтобы изменить ширину</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="label">Задача открыта</div>
+    <div class="win light detail" style="height:560px">
+      <div class="titlebar">
+        <svg width="18" height="18"><use href="#logo"/></svg>
+        <span class="name">Stick Pick</span><span class="sp"></span>
+        <span class="tb-btn"><svg><use href="#i-moon"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-pin"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-min"/></svg></span>
+        <span class="tb-btn"><svg><use href="#i-x"/></svg></span>
+      </div>
+      <div class="back"><svg><use href="#i-back"/></svg>Все задачи<span style="margin-left:auto"><kbd>Esc</kbd></span></div>
+      <div class="dt-title"><span class="cb" style="margin-top:5px"></span><p>Выпить витамины</p></div>
+      <div class="field">
+        <div class="row"><svg><use href="#i-bell"/></svg>Напомнить<span class="time">18:30</span></div>
+        <div class="seg"><span>Один раз</span><span>Каждый день</span><span>По будням</span><span class="on">По дням</span></div>
+        <div class="days"><span class="on">Пн</span><span>Вт</span><span class="on">Ср</span><span>Чт</span><span class="on">Пт</span><span>Сб</span><span>Вс</span></div>
+      </div>
+      <div class="note">
+        Омега и D3 после ужина.
+        <ul><li>D3 заканчивается, докупить</li><li>магний пить до 20 декабря</li></ul>
+        <span class="caret"></span>
+      </div>
+      <div class="saved"><i></i>Сохранено</div>
+    </div>
+
+    <div class="label" style="margin-top:30px;margin-bottom:0">Уведомление Windows</div>
+    <div class="toast" style="margin-top:14px">
+      <div class="top"><svg width="16" height="16"><use href="#logo"/></svg>Stick Pick<span style="margin-left:auto">сейчас</span></div>
+      <div class="body"><svg width="40" height="40" style="flex:none"><use href="#logo"/></svg>
+        <div><h4>Выпить витамины</h4><p>Омега и D3 после ужина.</p></div></div>
+      <div class="btns"><span>Готово</span><span>Через 10 минут</span></div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>
