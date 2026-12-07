@@ -1,17 +1,24 @@
 // Stick Pick — главный процесс Electron
 const {
   app, BrowserWindow, ipcMain, nativeTheme, screen, globalShortcut, Tray, Menu, Notification, nativeImage, shell,
+  dialog, protocol, net,
 } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const Schedule = require('./renderer/schedule.js');
 const { AppBar } = require('./appbar.js');
 const { Storage } = require('./storage.js');
 const { createUpdater } = require('./updater.js');
+const { Attachments, MAX_SIZE } = require('./attachments.js');
+
+// маленькие картинки вложений: stickfile://thumb/<id>
+protocol.registerSchemesAsPrivileged([{ scheme: 'stickfile', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 const PROTOCOL = 'stickpick';
 const SNOOZE_MIN = 10;
 let storage;
+let attachments;
 
 function trySave() { try { storage.save(data); } catch (err) { console.error('save failed', err); } }
 
@@ -66,6 +73,9 @@ function createWindow({ hidden = false } = {}) {
   });
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // файл, брошенный мимо заметки, не должен открываться вместо программы
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   appbar = new AppBar(win, {
     // когда открыто полноэкранное видео или игра — не лезем поверх
     onFullscreen: (on) => { if (data.dock.docked) win.setAlwaysOnTop(!on); },
@@ -371,6 +381,25 @@ ipcMain.on('data:save', (_e, payload) => {
   updateTrayMenu();
   setTimeout(checkReminders, 300);
 });
+// ---------- вложения ----------
+ipcMain.handle('files:add-paths', (_e, paths) => (Array.isArray(paths) ? paths : []).map((p) => attachments.addPath(String(p))));
+ipcMain.handle('files:add-buffer', (_e, { name, data }) => attachments.addBuffer(String(name || 'файл'), data));
+ipcMain.handle('files:pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Прикрепить файлы', properties: ['openFile', 'multiSelections'] });
+  return r.canceled ? [] : r.filePaths.map((p) => attachments.addPath(p));
+});
+ipcMain.handle('files:open', async (_e, id) => {
+  const p = attachments.filePath(id);
+  if (!p) return 'missing';
+  const err = await shell.openPath(p);
+  return err || 'ok';
+});
+ipcMain.on('files:reveal', (_e, id) => {
+  const p = attachments.filePath(id);
+  if (p) shell.showItemInFolder(p);
+});
+ipcMain.on('files:max', (e) => { e.returnValue = MAX_SIZE; });
+
 ipcMain.on('theme:set', (_e, theme) => {
   nativeTheme.themeSource = theme;
   if (win) win.setBackgroundColor(themeBg());
@@ -414,6 +443,14 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     storage = new Storage(app.getPath('userData'));
     data = storage.load();
+    attachments = new Attachments(path.join(app.getPath('userData'), 'attachments'), { nativeImage });
+    attachments.cleanup(data.tasks);
+    setInterval(() => attachments.cleanup(data.tasks), 24 * 3600 * 1000);
+    protocol.handle('stickfile', (req) => {
+      const u = new URL(req.url);
+      const p = u.host === 'thumb' ? attachments.thumbPath(u.pathname.slice(1)) : null;
+      return p ? net.fetch(pathToFileURL(p).toString()) : new Response('', { status: 404 });
+    });
     // перед первым запуском новой версии — копия задач
     storage.versionBackup(data.appVersion, app.getVersion());
     data.appVersion = app.getVersion();

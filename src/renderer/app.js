@@ -167,6 +167,7 @@ function createRow(t) {
     <button class="cb" tabindex="-1" aria-label="Отметить"><svg><use href="#i-check"/></svg></button>
     <div class="t"><div class="text"><span class="mark"></span></div><div class="meta"></div></div>
     <span class="noteicon" hidden title="Есть заметка"><svg><use href="#i-note"/></svg></span>
+    <span class="clipicon" hidden><svg><use href="#i-clip"/></svg></span>
     <div class="acts"><button class="act act-del" tabindex="-1" title="Удалить (Delete)"><svg><use href="#i-trash"/></svg></button></div>`;
   return li;
 }
@@ -193,6 +194,9 @@ function render() {
       if (!el.querySelector('.text[contenteditable="true"]') && mark.textContent !== t.text) mark.textContent = t.text;
       renderChips(el, t);
       el.querySelector('.noteicon').hidden = !(t.note && t.note.trim());
+      const clip = el.querySelector('.clipicon');
+      clip.hidden = !(t.files && t.files.length);
+      if (!clip.hidden) clip.title = `Файлов: ${t.files.length}`;
       if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null);
       if (freshIds.has(t.id)) { el.classList.add('enter'); freshIds.delete(t.id); el.addEventListener('animationend', () => el.classList.remove('enter'), { once: true }); }
     });
@@ -461,7 +465,7 @@ document.addEventListener('click', (e) => {
   if (!row) return;
   if (e.target.closest('.cb')) { toggle(row.dataset.id); return; }
   if (e.target.closest('.act-del')) { removeTask(row.dataset.id); return; }
-  if (e.target.closest('.t, .noteicon') && !e.target.closest('[contenteditable="true"]')) openDetail(row.dataset.id);
+  if (e.target.closest('.t, .noteicon, .clipicon') && !e.target.closest('[contenteditable="true"]')) openDetail(row.dataset.id);
 });
 
 $('#done-toggle').addEventListener('click', () => {
@@ -709,6 +713,7 @@ function fillDetail() {
   if (dt.note.value !== (t.note || '')) dt.note.value = t.note || '';
   requestAnimationFrame(() => autosize(dt.text));
   fillReminder();
+  renderFiles();
 }
 
 function fillReminder() {
@@ -788,6 +793,189 @@ dt.note.addEventListener('keydown', (e) => {
     ta.setRangeText(`\n${m[1]}${num} `, pos, ta.selectionEnd, 'end');
   }
   ta.dispatchEvent(new Event('input'));
+});
+
+// ---------- вложения в заметке ----------
+const files = { box: $('#dt-files'), sheet: $('#dt-sheet'), drop: $('#dt-drop'), attach: $('#dt-attach') };
+const canAttach = !!api.pickFiles;
+if (!canAttach) files.sheet.querySelector('.note-bar').hidden = true;
+
+function fmtSize(n) {
+  if (n < 1024) return `${n} Б`;
+  if (n < 1048576) return `${Math.round(n / 1024)} КБ`;
+  const mb = n / 1048576;
+  return `${mb < 10 ? mb.toFixed(1).replace('.', ',') : Math.round(mb)} МБ`;
+}
+function extKind(name) {
+  const e = (name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
+  const kind = e === 'pdf' ? 'pdf' : /^(docx?|rtf|odt|txt)$/.test(e) ? 'doc' : /^(xlsx?|csv|ods)$/.test(e) ? 'xls'
+    : /^(pptx?|odp)$/.test(e) ? 'ppt' : /^(zip|rar|7z|gz)$/.test(e) ? 'zip' : '';
+  return { label: (e || 'файл').slice(0, 4).toUpperCase(), kind };
+}
+
+function renderFiles() {
+  const t = curTask();
+  const list = (t && t.files) || [];
+  files.box.hidden = !list.length;
+  files.box.replaceChildren(...list.map((f) => {
+    const b = document.createElement('button');
+    b.className = 'file' + (f.image ? ' img' : '');
+    b.dataset.id = f.id;
+    b.title = `${f.name}\n${fmtSize(f.size)}. Клик открывает, правая кнопка покажет в папке`;
+    if (f.image) {
+      const img = document.createElement('img');
+      img.src = `stickfile://thumb/${f.id}`;
+      img.alt = f.name;
+      img.draggable = false;
+      // если картинку не удалось показать, рисуем обычную карточку файла
+      img.onerror = () => { b.classList.remove('img'); img.remove(); b.prepend(...fileCard(f)); };
+      b.append(img);
+    } else b.append(...fileCard(f));
+    const rm = document.createElement('span');
+    rm.className = 'rm';
+    rm.title = 'Убрать файл';
+    rm.innerHTML = '<svg><use href="#i-x"/></svg>';
+    b.append(rm);
+    return b;
+  }));
+}
+function fileCard(f) {
+  const { label, kind } = extKind(f.name);
+  const ext = document.createElement('span');
+  ext.className = `ext ${kind}`;
+  ext.textContent = label;
+  const info = document.createElement('span');
+  info.className = 'fi';
+  const fn = document.createElement('span'); fn.className = 'fn'; fn.textContent = f.name;
+  const fs = document.createElement('span'); fs.className = 'fs'; fs.textContent = fmtSize(f.size);
+  info.append(fn, fs);
+  return [ext, info];
+}
+
+const ERR = {
+  big: (r) => `«${r.name}» больше ${fmtSize(api.maxFileSize?.() || 104857600)}, такой файл не прикрепить`,
+  folder: (r) => `«${r.name}» это папка. Прикрепить можно только файлы`,
+  notfound: (r) => `Не нашёл файл «${r.name}»`,
+  write: (r) => `Не удалось сохранить «${r.name}»`,
+};
+function addResults(results) {
+  const t = curTask();
+  if (!t) return;
+  const ok = results.filter((r) => r && r.id);
+  const bad = results.filter((r) => r && r.error);
+  if (ok.length) {
+    touch();
+    t.files = [...(t.files || []), ...ok];
+    renderFiles();
+    changed();
+  }
+  if (bad.length) showSnack(bad.length === 1 ? ERR[bad[0].error](bad[0]) : `Не удалось прикрепить файлов: ${bad.length}. Слишком большие или это папки`);
+  else if (ok.length) showSnack(ok.length === 1 ? 'Файл прикреплён' : `Прикреплено файлов: ${ok.length}`);
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+function shotName(type) {
+  const d = new Date();
+  const ext = (type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+  return `Скриншот ${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${pad2(d.getHours())}.${pad2(d.getMinutes())}.${ext}`;
+}
+
+// Файлы из буфера обмена или перетаскивания: с путём копируем с диска, без пути (скриншот) передаём содержимое
+async function attachFileList(list, { fromClipboard = false } = {}) {
+  if (!canAttach || !curTask()) return;
+  const arr = [...list];
+  const paths = [];
+  const blobs = [];
+  for (const f of arr) {
+    const p = api.filePath(f);
+    if (p) paths.push(p); else blobs.push(f);
+  }
+  const max = api.maxFileSize();
+  const results = paths.length ? await api.addFilePaths(paths) : [];
+  for (const f of blobs) {
+    const name = fromClipboard && /^image\.\w+$/i.test(f.name) ? shotName(f.type) : f.name || shotName(f.type || 'image/png');
+    if (f.size > max) { results.push({ error: 'big', name }); continue; }
+    results.push(await api.addFileBuffer(name, await f.arrayBuffer()));
+  }
+  addResults(results);
+}
+
+files.attach.addEventListener('click', async () => {
+  if (!curTask()) return;
+  addResults(await api.pickFiles());
+});
+
+files.box.addEventListener('click', async (e) => {
+  const tile = e.target.closest('.file');
+  if (!tile) return;
+  if (e.target.closest('.rm')) { removeFile(tile.dataset.id); return; }
+  const r = await api.openFile(tile.dataset.id);
+  if (r === 'missing') showSnack('Файл не найден в папке программы');
+  else if (r !== 'ok') showSnack('Windows не смогла открыть этот файл');
+});
+files.box.addEventListener('contextmenu', (e) => {
+  const tile = e.target.closest('.file');
+  if (tile) { e.preventDefault(); api.revealFile(tile.dataset.id); }
+});
+files.box.addEventListener('keydown', (e) => {
+  const tile = e.target.closest('.file');
+  if (tile && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); e.stopPropagation(); removeFile(tile.dataset.id); }
+});
+
+function removeFile(id) {
+  const t = curTask();
+  if (!t || !t.files) return;
+  const f = t.files.find((x) => x.id === id);
+  if (!f) return;
+  remember();
+  detailSnapshotTaken = true;
+  t.files = t.files.filter((x) => x !== f);
+  renderFiles();
+  changed();
+  // сам файл остаётся в папке программы ещё 7 дней, поэтому его можно вернуть
+  showSnack(`Убран файл «${f.name}»`, 'Вернуть', undo);
+}
+
+// Ctrl+V: скриншот или файлы, скопированные в Проводнике
+document.addEventListener('paste', (e) => {
+  if (!detailId || !canAttach) return;
+  const cd = e.clipboardData;
+  const list = [...(cd?.files || [])];
+  if (!list.length) return;
+  const fromDisk = list.some((f) => api.filePath(f));
+  const hasText = !!(cd.getData('text/plain') || '').trim();
+  // при копировании текста из Word в буфере бывает и картинка: тогда вставляем текст
+  if (!fromDisk && hasText) return;
+  e.preventDefault();
+  attachFileList(list, { fromClipboard: true });
+});
+
+// Перетаскивание файлов в открытую задачу
+let dragDepth = 0;
+const isFileDrag = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragenter', (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragDepth += 1;
+  if (detailId && canAttach) files.drop.hidden = false;
+});
+document.addEventListener('dragleave', (e) => {
+  if (!isFileDrag(e)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) files.drop.hidden = true;
+});
+document.addEventListener('dragover', (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = detailId && canAttach ? 'copy' : 'none';
+});
+document.addEventListener('drop', (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  files.drop.hidden = true;
+  if (detailId) attachFileList(e.dataTransfer.files);
+  else showSnack('Откройте задачу и перетащите файл в неё');
 });
 
 dt.cb.addEventListener('click', () => { if (detailId) { toggle(detailId); fillDetail(); } });

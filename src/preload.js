@@ -1,5 +1,5 @@
 // Мост между окном и главным процессом: только нужные функции, ничего лишнего.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('stickpick', {
   load: () => ipcRenderer.sendSync('data:load'),
@@ -20,5 +20,13 @@ contextBridge.exposeInMainWorld('stickpick', {
   getUpdate: () => ipcRenderer.sendSync('update:get'),
   onUpdateState: (cb) => ipcRenderer.on('update:state', (_e, st) => cb(st)),
   onFocusAdd: (cb) => ipcRenderer.on('focus-add', () => cb()),
+  // вложения
+  filePath: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
+  addFilePaths: (paths) => ipcRenderer.invoke('files:add-paths', paths),
+  addFileBuffer: (name, data) => ipcRenderer.invoke('files:add-buffer', { name, data }),
+  pickFiles: () => ipcRenderer.invoke('files:pick'),
+  openFile: (id) => ipcRenderer.invoke('files:open', id),
+  revealFile: (id) => ipcRenderer.send('files:reveal', id),
+  maxFileSize: () => ipcRenderer.sendSync('files:max'),
   onSystemTheme: (cb) => ipcRenderer.on('theme:system-changed', (_e, dark) => cb(dark)),
 });
