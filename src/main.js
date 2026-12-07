@@ -245,10 +245,15 @@ function updateTrayMenu() {
 
 function openManual() {
   // в установленной программе у файла латинское имя: установщик плохо переносит русские имена файлов
-  const file = app.isPackaged
+  const src = app.isPackaged
     ? path.join(process.resourcesPath, 'docs', 'Stick-Pick-Instruction.pdf')
     : path.join(__dirname, '..', 'docs', 'Инструкция Stick Pick.pdf');
-  shell.openPath(file).then((err) => { if (err) console.error('manual', err); });
+  // Открываем копию: если оставить открытым сам файл из папки программы,
+  // следующее обновление не сможет его заменить.
+  const copy = path.join(app.getPath('userData'), 'Инструкция Stick Pick.pdf');
+  try { fs.mkdirSync(path.dirname(copy), { recursive: true }); fs.copyFileSync(src, copy); } catch { /* копия уже открыта — покажем её */ }
+  const file = fs.existsSync(copy) ? copy : src;
+  return shell.openPath(file).then((err) => { if (err) console.error('manual', err); });
 }
 
 // ---------- автозапуск ----------
@@ -511,6 +516,9 @@ if (!app.requestSingleInstanceLock()) {
 } else if (process.argv.includes(QUIT_FLAG)) {
   // программа не была запущена, закрывать нечего
   app.exit(0);
+} else if (process.argv.includes('--manual')) {
+  // ярлык «Инструкция Stick Pick» из меню «Пуск», когда программа не запущена
+  app.whenReady().then(() => openManual()).finally(() => setTimeout(() => app.exit(0), 1500));
 } else {
   // ссылки stickpick:// из уведомлений открывают уже запущенную программу
   if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL);
@@ -518,6 +526,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('second-instance', (_e, argv) => {
     if (argv.includes(QUIT_FLAG)) { quitting = true; trySave(); app.quit(); return; }
+    if (argv.includes('--manual')) { openManual(); return; }
     const url = urlFromArgv(argv);
     if (!url || !handleUrl(url)) showWindow();
   });

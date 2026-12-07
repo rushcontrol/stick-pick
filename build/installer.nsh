@@ -1,13 +1,25 @@
 ﻿; Stick Pick — дополнения к установщику.
 ; Файл в UTF-8 с BOM, чтобы NSIS правильно прочитал русские названия.
 
-; Последний экран установки: галочка «Открыть инструкцию» (включена по умолчанию)
-!define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\resources\docs\Stick-Pick-Instruction.pdf"
+; Последний экран установки: галочка «Открыть инструкцию» (включена по умолчанию).
+; Инструкцию открываем из копии во временной папке: если оставить её открытой
+; прямо из папки программы, следующее обновление не сможет заменить файл.
+!ifndef BUILD_UNINSTALLER
+!define MUI_FINISHPAGE_SHOWREADME ""
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Открыть инструкцию"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION spOpenManual
+
+Function spOpenManual
+  CopyFiles /SILENT "$INSTDIR\resources\docs\Stick-Pick-Instruction.pdf" "$TEMP\Инструкция Stick Pick.pdf"
+  ExecShell "open" "$TEMP\Инструкция Stick Pick.pdf"
+FunctionEnd
+!endif
 
 ; Ярлык инструкции в меню «Пуск» рядом с программой
 !macro customInstall
-  CreateShortCut "$SMPROGRAMS\Инструкция Stick Pick.lnk" "$INSTDIR\resources\docs\Stick-Pick-Instruction.pdf"
+  ; ярлык запускает Stick Pick с --manual: программа откроет копию инструкции, а не сам файл
+  Delete "$SMPROGRAMS\Инструкция Stick Pick.lnk"
+  CreateShortCut "$SMPROGRAMS\Инструкция Stick Pick.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--manual" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
 !macroend
 
 !macro customUnInstall
