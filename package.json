@@ -90,5 +90,10 @@
         "releaseType": "release"
       }
     ]
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rushcontrol/stick-pick.git"
+  },
+  "homepage": "https://github.com/rushcontrol/stick-pick"
 }
