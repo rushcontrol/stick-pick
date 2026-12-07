@@ -427,14 +427,22 @@ nativeTheme.on('updated', () => {
 });
 
 // ---------- запуск ----------
+// «Stick Pick.exe --quit» вызывает установщик, чтобы программа закрылась сама:
+// сохранила задачи и освободила полосу экрана
+const QUIT_FLAG = '--quit';
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
+} else if (process.argv.includes(QUIT_FLAG)) {
+  // программа не была запущена, закрывать нечего
+  app.exit(0);
 } else {
   // ссылки stickpick:// из уведомлений открывают уже запущенную программу
   if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL);
   else app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [path.resolve(process.argv[1] || '.')]);
 
   app.on('second-instance', (_e, argv) => {
+    if (argv.includes(QUIT_FLAG)) { quitting = true; trySave(); app.quit(); return; }
     const url = urlFromArgv(argv);
     if (!url || !handleUrl(url)) showWindow();
   });
