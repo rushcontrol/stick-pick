@@ -281,7 +281,14 @@ body.drag-active, body.drag-active *{cursor:grabbing !important}
 .app.docked.edge-left .dock-grip{right:0}
 .app.docked.edge-left .dock-grip::after{right:0}
 .dock-grip:hover::after,.dock-grip.active::after{width:4px;opacity:1}
-.app.docked .titlebar{-webkit-app-region:no-drag}
+.app.docked .titlebar{-webkit-app-region:no-drag;cursor:grab}
+.app.docked .titlebar .tb-btn{cursor:pointer}
+body.dock-dragging,body.dock-dragging *{cursor:grabbing!important}
+.dock-zone{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;
+           background:rgba(255,236,150,.9);border:2px dashed var(--sticky-deep);pointer-events:none;text-align:center}
+:root.dark .dock-zone{background:rgba(52,50,34,.94)}
+.dock-zone b{font:650 16px/1.4 var(--ui);color:var(--ink)}
+.dock-zone[hidden]{display:none}
 body.resizing,body.resizing *{cursor:ew-resize !important}
 
 /* ---- готово обновление ---- */

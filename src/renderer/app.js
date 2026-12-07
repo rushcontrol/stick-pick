@@ -365,11 +365,50 @@ api.onDockState?.((st) => {
   const wasDocked = dockState.docked;
   dockState = st;
   applyDockState(st);
-  if (st.docked && !wasDocked) showSnack(`Закреплено ${st.edge === 'left' ? 'слева. Ширина — за правый край' : 'справа. Ширина — за левый край'}`);
+  if (st.docked && !wasDocked) showSnack(`Закреплено ${st.edge === 'left' ? 'слева' : 'справа'}. Тяните за верх, чтобы перенести, за ${st.edge === 'left' ? 'правый' : 'левый'} край — ширина`);
 });
 $('#btn-pin').addEventListener('click', () => {
   if (api.toggleDock) api.toggleDock();
   else { dockState = { ...dockState, docked: !dockState.docked }; applyDockState(dockState); } // проверка в браузере
+});
+
+// правый клик по кнопке закрепления — выбрать сторону
+$('#btn-pin').addEventListener('contextmenu', (e) => { e.preventDefault(); api.dockMenu?.(); });
+
+// закреплённое окно можно перетащить за верхнюю панель:
+// к другому краю экрана или в середину, чтобы открепить
+$('.titlebar').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !dockState.docked || !api.dockDragStart || e.target.closest('button')) return;
+  e.preventDefault();
+  const bar = e.currentTarget;
+  bar.setPointerCapture(e.pointerId);
+  const sx = e.screenX, sy = e.screenY;
+  let started = false, raf = null;
+  const move = (ev) => {
+    if (!started) {
+      if (Math.abs(ev.screenX - sx) < 6 && Math.abs(ev.screenY - sy) < 6) return;
+      started = true;
+      document.body.classList.add('dock-dragging');
+      api.dockDragStart();
+    }
+    if (!raf) raf = requestAnimationFrame(() => { raf = null; api.dockDragMove(); });
+  };
+  const up = () => {
+    bar.removeEventListener('pointermove', move);
+    bar.removeEventListener('pointerup', up);
+    bar.removeEventListener('pointercancel', up);
+    if (raf) cancelAnimationFrame(raf);
+    document.body.classList.remove('dock-dragging');
+    if (started) api.dockDragEnd();
+  };
+  bar.addEventListener('pointermove', move);
+  bar.addEventListener('pointerup', up);
+  bar.addEventListener('pointercancel', up);
+});
+api.onDockDragZone?.((zone) => {
+  $('#dock-zone').hidden = !zone;
+  $('#dock-zone-text').textContent = zone === 'left' ? '← Отпустите, чтобы закрепить слева'
+    : zone === 'right' ? 'Отпустите, чтобы закрепить справа →' : 'Отпустите, чтобы открепить окно';
 });
 
 // ширина закреплённой панели: тянем внутренний край

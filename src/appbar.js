@@ -104,23 +104,52 @@ class AppBar {
       rc = this.msg(ABM_SETPOS, rc);
       // по вертикали — рабочая область (без панели задач)
       const dip = screen.screenToDipRect(win, { x: rc.left, y: rc.top, width: rc.right - rc.left, height: rc.bottom - rc.top });
-      win.setBounds({ x: dip.x, y: work.y, width: dip.width, height: work.height });
+      this.put({ x: dip.x, y: work.y, width: dip.width, height: work.height });
     } else {
       const x = this.edge === 'right' ? work.x + work.width - w : work.x;
-      win.setBounds({ x, y: work.y, width: w, height: work.height });
+      this.put({ x, y: work.y, width: w, height: work.height });
     }
+    this.anchor = this.expected;
   }
 
-  // Во время перетаскивания края двигаем только окно, полосу занимаем по отпусканию
+  // Во время перетаскивания края двигаем только окно, полосу занимаем по отпусканию.
+  // Считаем от места, куда окно поставили при закреплении, а не от текущего положения:
+  // если Windows сама сдвинула окно, ошибка не накапливается.
   previewWidth(width) {
     const disp = this.display();
     const work = disp.workArea;
     const w = Math.round(Math.min(Math.max(width, 260), disp.bounds.width * 0.6));
-    const cur = this.win.getBounds();
-    const right = cur.x + cur.width;
-    const x = this.edge === 'right' ? right - w : cur.x;
-    this.win.setBounds({ x, y: work.y, width: w, height: work.height });
+    const a = this.anchor || this.win.getBounds();
+    const x = this.edge === 'right' ? a.x + a.width - w : a.x;
+    this.put({ x, y: a.y ?? work.y, width: w, height: a.height || work.height });
     return w;
+  }
+
+  put(b) {
+    this.expected = b;
+    this.win.setBounds(b);
+    // Windows может чуть округлить размеры, запоминаем то, что получилось
+    this.expected = this.win.getBounds();
+  }
+
+  // Окно сдвинули не мы (например, Windows при делении экрана): возвращаем на место
+  guard() {
+    if (!this.expected) return;
+    const c = this.win.getBounds();
+    const e = this.expected;
+    if (Math.abs(c.x - e.x) > 2 || Math.abs(c.y - e.y) > 2 || Math.abs(c.width - e.width) > 2 || Math.abs(c.height - e.height) > 2) {
+      this.place();
+    }
+  }
+
+  // Перетаскивание закреплённого окна за верхнюю панель
+  dragTo(x) {
+    const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const work = disp.workArea;
+    const b = this.win.getBounds();
+    const nx = Math.round(Math.min(Math.max(x, work.x), work.x + work.width - b.width));
+    this.expected = null;
+    this.win.setBounds({ x: nx, y: work.y, width: b.width, height: work.height });
   }
 
   release() {
@@ -128,6 +157,7 @@ class AppBar {
       try { this.msg(ABM_REMOVE); } catch (err) { console.error(err); }
     }
     this.registered = false;
+    this.expected = null;
   }
 }
 

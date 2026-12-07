@@ -102,6 +102,18 @@ function createWindow({ hidden = false } = {}) {
   win.on('resize', rememberBounds);
   win.on('move', rememberBounds);
 
+  // закреплённое окно сдвинули не мы (например, Windows при делении экрана) — возвращаем к краю
+  let guardTimer = null;
+  const guardDock = () => {
+    if (!data.dock.docked || dockDrag) return;
+    clearTimeout(guardTimer);
+    guardTimer = setTimeout(() => {
+      if (data.dock.docked && !dockDrag && win.isVisible() && !win.isMinimized()) appbar.guard();
+    }, 300);
+  };
+  win.on('resize', guardDock);
+  win.on('move', guardDock);
+
   // Крестик прячет окно в трей, чтобы напоминания продолжали приходить
   win.on('close', (e) => {
     rememberBounds();
@@ -409,6 +421,67 @@ ipcMain.on('theme:set', (_e, theme) => {
 ipcMain.on('dock:get', (e) => { e.returnValue = { docked: data.dock.docked, edge: data.dock.edge }; });
 ipcMain.on('dock:toggle', () => setDocked(!data.dock.docked));
 ipcMain.on('dock:resize-live', (_e, width) => { if (data.dock.docked) appbar.previewWidth(width); });
+// перетаскивание закреплённого окна за верхнюю панель:
+// у левого края закрепляется слева, у правого справа, посередине открепляется
+let dockDrag = null;
+function dragZone() {
+  const c = screen.getCursorScreenPoint();
+  const work = screen.getDisplayNearestPoint(c).workArea;
+  const k = (c.x - work.x) / work.width;
+  return k < 0.3 ? 'left' : k > 0.7 ? 'right' : 'free';
+}
+ipcMain.on('dock:drag-start', () => {
+  if (!data.dock.docked || dockDrag) return;
+  const c = screen.getCursorScreenPoint();
+  const b = win.getBounds();
+  dockDrag = { dx: c.x - b.x, dy: c.y - b.y, zone: data.dock.edge };
+  appbar.release();
+  win.webContents.send('dock:drag-zone', dockDrag.zone);
+});
+ipcMain.on('dock:drag-move', () => {
+  if (!dockDrag) return;
+  appbar.dragTo(screen.getCursorScreenPoint().x - dockDrag.dx);
+  const zone = dragZone();
+  if (zone !== dockDrag.zone) {
+    dockDrag.zone = zone;
+    win.webContents.send('dock:drag-zone', zone);
+  }
+});
+ipcMain.on('dock:drag-end', () => {
+  if (!dockDrag) return;
+  const zone = dragZone();
+  const { dx } = dockDrag;
+  dockDrag = null;
+  win.webContents.send('dock:drag-zone', null);
+  if (zone === 'free') {
+    // окно становится обычным там, где его отпустили
+    const c = screen.getCursorScreenPoint();
+    const n = normalBounds();
+    data.window = { ...data.window, width: n.width, height: n.height, x: Math.round(c.x - Math.min(dx, n.width - 60)), y: Math.round(c.y - 18) };
+    setDocked(false);
+    return;
+  }
+  data.dock.edge = zone;
+  appbar.dock(zone, data.dock.width);
+  win.webContents.send('dock:state', { docked: true, edge: zone });
+  trySave();
+  updateTrayMenu();
+});
+
+// правый клик по кнопке закрепления: выбрать сторону
+ipcMain.on('dock:menu', () => {
+  const dockTo = (edge) => {
+    if (data.dock.docked) setDockEdge(edge);
+    else { data.dock.edge = edge; setDocked(true); }
+  };
+  Menu.buildFromTemplate([
+    { label: 'Закрепить справа', type: 'radio', checked: data.dock.docked && data.dock.edge === 'right', click: () => dockTo('right') },
+    { label: 'Закрепить слева', type: 'radio', checked: data.dock.docked && data.dock.edge === 'left', click: () => dockTo('left') },
+    { type: 'separator' },
+    { label: 'Обычное окно', type: 'radio', checked: !data.dock.docked, click: () => setDocked(false) },
+  ]).popup({ window: win });
+});
+
 ipcMain.on('dock:resize-end', (_e, width) => {
   if (!data.dock.docked) return;
   data.dock.width = appbar.previewWidth(width);
