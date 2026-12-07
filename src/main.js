@@ -232,8 +232,10 @@ function updateTrayMenu() {
 }
 
 function openManual() {
-  const name = 'Инструкция Stick Pick.pdf';
-  const file = app.isPackaged ? path.join(process.resourcesPath, 'docs', name) : path.join(__dirname, '..', 'docs', name);
+  // в установленной программе у файла латинское имя: установщик плохо переносит русские имена файлов
+  const file = app.isPackaged
+    ? path.join(process.resourcesPath, 'docs', 'Stick-Pick-Instruction.pdf')
+    : path.join(__dirname, '..', 'docs', 'Инструкция Stick Pick.pdf');
   shell.openPath(file).then((err) => { if (err) console.error('manual', err); });
 }
 
