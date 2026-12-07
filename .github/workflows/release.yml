@@ -57,10 +57,12 @@ jobs:
           if ! gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "v$v" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Stick Pick $v" \
-              --notes "Установщик для Windows: Stick-Pick-Setup-$v.exe. Установленная программа обновится сама."
+              --notes "Установщик для Windows: Stick-Pick-Setup-$v.exe. Инструкция: Stick-Pick-Instruction.pdf (откроется и в конце установки). Установленная программа обновится сама."
           fi
+          cp "docs/Инструкция Stick Pick.pdf" dist/Stick-Pick-Instruction.pdf
           gh release upload "v$v" -R "$GITHUB_REPOSITORY" --clobber \
-            "dist/Stick-Pick-Setup-$v.exe" "dist/Stick-Pick-Setup-$v.exe.blockmap" dist/latest.yml
+            "dist/Stick-Pick-Setup-$v.exe" "dist/Stick-Pick-Setup-$v.exe.blockmap" dist/latest.yml \
+            "dist/Stick-Pick-Instruction.pdf#Инструкция Stick Pick (PDF)"
 
       - uses: actions/upload-artifact@v5
         with:

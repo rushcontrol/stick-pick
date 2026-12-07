@@ -1,7 +1,7 @@
 {
   "name": "stick-pick",
   "productName": "Stick Pick",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Список дел сбоку экрана с напоминаниями",
   "main": "src/main.js",
   "scripts": {
@@ -82,7 +82,8 @@
       "installerIcon": "src/assets/icon.ico",
       "uninstallerIcon": "src/assets/icon.ico",
       "artifactName": "Stick-Pick-Setup-${version}.exe",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
     },
     "publish": [
       {
