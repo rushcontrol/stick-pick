@@ -33,5 +33,7 @@ contextBridge.exposeInMainWorld('stickpick', {
   openFile: (id) => ipcRenderer.invoke('files:open', id),
   revealFile: (id) => ipcRenderer.send('files:reveal', id),
   maxFileSize: () => ipcRenderer.sendSync('files:max'),
+  onFontSize: (cb) => ipcRenderer.on('font:set', (_e, n) => cb(n)),
+  openLink: (url) => ipcRenderer.send('link:open', url),
   onSystemTheme: (cb) => ipcRenderer.on('theme:system-changed', (_e, dark) => cb(dark)),
 });

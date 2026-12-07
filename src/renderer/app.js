@@ -163,11 +163,7 @@ function createRow(t) {
   li.tabIndex = 0;
   li.dataset.id = t.id;
   li.innerHTML = `
-    <span class="grip" title="Перетащить"><svg><use href="#i-grip"/></svg></span>
-    <button class="cb" tabindex="-1" aria-label="Отметить"><svg><use href="#i-check"/></svg></button>
-    <div class="t"><div class="text"><span class="mark"></span></div><div class="meta"></div></div>
-    <span class="noteicon" hidden title="Есть заметка"><svg><use href="#i-note"/></svg></span>
-    <span class="clipicon" hidden><svg><use href="#i-clip"/></svg></span>
+    <div class="t"><button class="cb" tabindex="-1" aria-label="Отметить"><svg><use href="#i-check"/></svg></button><span class="icons"><span class="noteicon" hidden title="Есть заметка"><svg><use href="#i-note"/></svg></span><span class="clipicon" hidden><svg><use href="#i-clip"/></svg></span></span><div class="text"><span class="mark"></span></div><div class="meta"></div></div>
     <div class="acts"><button class="act act-del" tabindex="-1" title="Удалить (Delete)"><svg><use href="#i-trash"/></svg></button></div>`;
   return li;
 }
@@ -228,10 +224,6 @@ function render() {
 
 function renderMeta(openCount, doneCount, doneShown) {
   const total = openCount + doneCount;
-  $('#count').innerHTML = total ? `<b>${doneCount}</b> из ${total}` : '';
-  const bar = $('#bar');
-  bar.style.width = total ? `${(doneCount / total) * 100}%` : '0';
-  bar.parentElement.classList.toggle('full', total > 0 && doneCount === total);
 
   const empty = $('#empty');
   if (total === 0) {
@@ -259,7 +251,8 @@ function renderChips(el, t) {
   let html = '';
   if (st) {
     const time = st.time.replace(/^0(\d)/, '$1');
-    html += `<span class="chip ${st.kind}"><svg><use href="#i-bell"/></svg>${st.prefix ? esc(st.prefix) + ' ' : ''}${time}</span>`;
+    const more = st.more ? `<span class="more" title="Напоминаний в день: ${st.more + 1}">+${st.more}</span>` : '';
+    html += `<span class="chip ${st.kind}"><svg><use href="#i-bell"/></svg>${st.prefix ? esc(st.prefix) + ' ' : ''}${time}${more}</span>`;
     if (st.repeat) html += `<span class="chip"><svg><use href="#i-repeat"/></svg>${esc(st.repeat)}</span>`;
     if (st.hint) html += `<span class="hint ${st.kind}">${esc(st.hint)}</span>`;
   }
@@ -286,7 +279,7 @@ function rollover() {
 function celebrate() {
   if (reduceMotion.matches) return;
   const layer = $('#confetti');
-  const bar = $('#bar').parentElement.getBoundingClientRect();
+  const bar = $('#add-wrap').getBoundingClientRect();
   const dark = document.documentElement.classList.contains('dark');
   const colors = ['#FFD43B', '#F2B705', '#E5484D', dark ? '#E7EAF1' : '#1E2A44', '#3FB27F'];
   for (let k = 0; k < 34; k++) {
@@ -307,10 +300,7 @@ function celebrate() {
 }
 
 // ---------- дата ----------
-function renderDate() {
-  const s = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  $('#date').textContent = s.charAt(0).toUpperCase() + s.slice(1);
-}
+function renderDate() {}
 function scheduleMidnight() {
   const now = new Date();
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
@@ -332,6 +322,38 @@ function applyTheme() {
   api.setTheme(state.settings.theme);
 }
 api.onSystemTheme((dark) => { systemIsDark = dark; applyTheme(); });
+
+// ---------- размер текста ----------
+// Ctrl+колёсико или Ctrl+плюс/минус, Ctrl+0 — обычный. Ещё есть в меню значка в трее.
+const FONT = { min: 12, max: 20, def: 14 };
+let fontSnackTimer = null;
+function applyFontSize() {
+  const n = Math.min(FONT.max, Math.max(FONT.min, Number(state.settings.fontSize) || FONT.def));
+  document.documentElement.style.setProperty('--fs', `${n}px`);
+}
+function setFontSize(n, { announce = true } = {}) {
+  n = Math.min(FONT.max, Math.max(FONT.min, Math.round(n)));
+  if (n === (state.settings.fontSize || FONT.def)) return;
+  state.settings.fontSize = n;
+  applyFontSize();
+  clearTimeout(fontSnackTimer);
+  fontSnackTimer = setTimeout(save, 300);
+  if (announce) showSnack(`Размер текста: ${n}${n === FONT.def ? ', обычный' : ''}`);
+}
+applyFontSize();
+api.onFontSize?.((n) => setFontSize(n));
+document.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setFontSize((state.settings.fontSize || FONT.def) + (e.deltaY < 0 ? 1 : -1));
+}, { passive: false });
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const cur = state.settings.fontSize || FONT.def;
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') { e.preventDefault(); setFontSize(cur + 1); }
+  else if (e.code === 'Minus' || e.code === 'NumpadSubtract') { e.preventDefault(); setFontSize(cur - 1); }
+  else if (e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); setFontSize(FONT.def); }
+});
 
 $('#btn-theme').addEventListener('click', () => {
   state.settings.theme = effectiveDark() ? 'light' : 'dark';
@@ -500,6 +522,7 @@ input.addEventListener('paste', (e) => {
 function rowOf(node) { return node.closest?.('.task'); }
 
 document.addEventListener('click', (e) => {
+  if (suppressClick) { suppressClick = false; return; }
   const row = rowOf(e.target);
   if (!row) return;
   if (e.target.closest('.cb')) { toggle(row.dataset.id); return; }
@@ -605,13 +628,26 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- перетаскивание ----------
+// задачу можно взять за любое место строки: сдвинули мышь больше чем на 5px — это перетаскивание, иначе клик
+let suppressClick = false;
 ul.active.addEventListener('pointerdown', (e) => {
-  const grip = e.target.closest('.grip');
-  if (!grip || e.button !== 0) return;
-  const row = rowOf(grip);
+  if (e.button !== 0 || e.target.closest('.cb, .act, [contenteditable="true"]')) return;
+  const row = rowOf(e.target);
   if (!row || row.classList.contains('is-done')) return;
-  e.preventDefault();
-  startDrag(row, e);
+  const sx = e.clientX, sy = e.clientY;
+  const move = (ev) => {
+    if (Math.abs(ev.clientY - sy) < 5 && Math.abs(ev.clientX - sx) < 5) return;
+    stop();
+    suppressClick = true;
+    document.addEventListener('pointerup', () => setTimeout(() => { suppressClick = false; }, 0), { once: true });
+    startDrag(row, ev);
+  };
+  const stop = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', stop);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', stop);
 });
 
 function startDrag(row, e) {
@@ -697,7 +733,7 @@ let detailSnapshotTaken = false; // одна точка отмены на всё
 const dt = {
   view: $('#detail'), list: $('#list-view'), app: $('.app'),
   text: $('#dt-text'), note: $('#dt-note'), cb: $('#dt-cb'),
-  off: $('#rem-off'), on: $('#rem-on'), time: $('#rem-time'), days: $('#rem-days'), desc: $('#rem-desc'),
+  off: $('#rem-off'), on: $('#rem-on'), times: $('#rem-times'), repeat: $('#rem-repeat'), days: $('#rem-days'), desc: $('#rem-desc'),
   saved: $('#dt-saved'),
 };
 const curTask = () => (detailId ? findTask(detailId) : null);
@@ -750,6 +786,7 @@ function fillDetail() {
   if (dt.text.value !== t.text) dt.text.value = t.text;
   dt.text.dataset.orig = t.text;
   if (dt.note.value !== (t.note || '')) dt.note.value = t.note || '';
+  requestAnimationFrame(renderLinks);
   requestAnimationFrame(() => autosize(dt.text));
   fillReminder();
   renderFiles();
@@ -760,8 +797,8 @@ function fillReminder() {
   dt.off.hidden = !!r;
   dt.on.hidden = !r;
   if (!r) return;
-  if (dt.time.value !== r.time) dt.time.value = r.time;
-  dt.on.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.repeat === r.repeat)));
+  renderTimes();
+  if (dt.repeat.value !== r.repeat) dt.repeat.value = r.repeat;
   dt.days.hidden = r.repeat !== 'days';
   dt.days.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((r.days || []).includes(Number(b.dataset.day)))));
   updateRemDesc();
@@ -776,16 +813,19 @@ function updateRemDesc() {
 }
 
 // для разового напоминания: сегодня, если время ещё впереди, иначе завтра
-function onceDate(time) {
+function onceDate(times) {
   const now = new Date();
-  return S.ymd(S.at(now, time) > now ? now : S.addDays(now, 1));
+  return S.ymd(times.some((x) => S.at(now, x) > now) ? now : S.addDays(now, 1));
 }
 function setReminder(patch) {
   const t = curTask();
   if (!t) return;
   touch();
   const r = { ...(t.reminder || {}), ...patch, setAt: Date.now() };
-  if (r.repeat === 'once') r.date = onceDate(r.time);
+  // список времён по порядку; поле time — первое время (его понимают и старые версии)
+  r.times = [...new Set(patch.times || S.timesOf(r))].sort();
+  r.time = r.times[0];
+  if (r.repeat === 'once') r.date = onceDate(r.times);
   t.reminder = r;
   fillReminder();
   changed();
@@ -812,8 +852,58 @@ dt.note.addEventListener('input', () => {
   const t = curTask(); if (!t) return;
   touch();
   t.note = dt.note.value;
+  renderLinks();
   changed();
 });
+// ---------- ссылки в заметке ----------
+// Ссылки подчёркиваются слоем под текстом; клик по ссылке открывает её в браузере.
+const links = $('#dt-links');
+const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"«»]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b/gi;
+function cleanUrl(u) { return u.replace(/[),.;:!?»"']+$/, ''); }
+function renderLinks() {
+  const text = dt.note.value;
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    const url = cleanUrl(m[0]);
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    const a = document.createElement('a');
+    a.textContent = url;
+    a.dataset.href = /^www\./i.test(url) ? `https://${url}` : url.includes('@') && !/^https?:/i.test(url) ? `mailto:${url}` : url;
+    frag.append(a);
+    last = m.index + url.length;
+  }
+  frag.append(text.slice(last) + '\n');
+  links.replaceChildren(frag);
+  syncLinks();
+}
+function syncLinks() {
+  links.style.width = `${dt.note.clientWidth}px`;
+  links.style.height = `${dt.note.clientHeight}px`;
+  links.scrollTop = dt.note.scrollTop;
+}
+function linkAt(x, y) {
+  for (const a of links.querySelectorAll('a')) {
+    for (const r of a.getClientRects()) {
+      if (x >= r.left && x <= r.right && y >= r.top - 2 && y <= r.bottom + 2) return a;
+    }
+  }
+  return null;
+}
+dt.note.addEventListener('scroll', syncLinks);
+new ResizeObserver(syncLinks).observe(dt.note);
+dt.note.addEventListener('mousemove', (e) => dt.note.classList.toggle('on-link', !!linkAt(e.clientX, e.clientY)));
+dt.note.addEventListener('mouseleave', () => dt.note.classList.remove('on-link'));
+let linkDown = null;
+dt.note.addEventListener('mousedown', (e) => { linkDown = e.button === 0 ? linkAt(e.clientX, e.clientY) : null; });
+dt.note.addEventListener('mouseup', (e) => {
+  const a = linkDown && linkAt(e.clientX, e.clientY);
+  linkDown = null;
+  // выделили текст мышью — это не клик по ссылке
+  if (!a || dt.note.selectionStart !== dt.note.selectionEnd) return;
+  api.openLink?.(a.dataset.href);
+});
+
 // списки в заметке продолжаются сами: «- пункт» + Enter → «- »
 dt.note.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -1028,8 +1118,8 @@ $('#dt-del').addEventListener('click', () => {
 $('#rem-add').addEventListener('click', () => {
   const now = new Date();
   const h = (now.getHours() + 1) % 24;
-  setReminder({ time: `${String(h).padStart(2, '0')}:00`, repeat: 'once', days: [] });
-  dt.time.focus();
+  setReminder({ times: [`${String(h).padStart(2, '0')}:00`], repeat: 'once', days: [] });
+  dt.times.querySelector('.time')?.focus();
 });
 // поле времени: всегда 24 часа; понимает «9», «930», «9.30», «18:5»
 function normTime(v) {
@@ -1043,33 +1133,90 @@ function normTime(v) {
   if (h > 23 || m > 59) return null;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
-function commitTime() {
-  const t = normTime(dt.time.value);
-  const cur = curTask()?.reminder;
-  if (!t) { if (cur) dt.time.value = cur.time; return; }
-  dt.time.value = t;
-  if (cur && cur.time !== t) setReminder({ time: t });
+const curTimes = () => S.timesOf(curTask()?.reminder);
+
+// времена напоминания: поле на каждое время, крестик убирает, «+ время» добавляет
+let renderingTimes = false;
+function renderTimes() {
+  if (renderingTimes) return;
+  renderingTimes = true;
+  try { renderTimesNow(); } finally { renderingTimes = false; }
 }
-dt.time.addEventListener('blur', commitTime);
-dt.time.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); commitTime(); dt.time.select(); }
+function renderTimesNow() {
+  const times = curTimes();
+  const shown = [...dt.times.querySelectorAll('.time')].map((i) => i.dataset.t);
+  if (shown.join() === times.join()) return;
+  let add = dt.times.querySelector('.t-add');
+  if (!add) {
+    add = document.createElement('button');
+    add.className = 't-add';
+    add.title = 'Напомнить ещё раз в этот день';
+    add.innerHTML = '<svg><use href="#i-plus"/></svg>время';
+  }
+  dt.times.querySelectorAll('.tchip').forEach((c) => c.remove());
+  dt.times.prepend(...times.map((t) => {
+    const w = document.createElement('span');
+    w.className = 'tchip';
+    w.innerHTML = `<input type="text" class="time" inputmode="numeric" maxlength="5" aria-label="Время, часы и минуты" title="↑ ↓ — плюс-минус 15 минут">`
+      + (times.length > 1 ? '<button class="tx" title="Убрать это время" tabindex="-1"><svg><use href="#i-x"/></svg></button>' : '');
+    const inp = w.querySelector('input');
+    inp.value = t;
+    inp.dataset.t = t;
+    return w;
+  }));
+  dt.times.append(add);
+}
+function commitTime(inp, { keepFocus = false } = {}) {
+  const t = normTime(inp.value);
+  const old = inp.dataset.t;
+  if (!t) { inp.value = old; return; }
+  inp.value = t;
+  if (t === old) return;
+  setReminder({ times: curTimes().map((x) => (x === old ? t : x)) });
+  if (keepFocus) {
+    const again = [...dt.times.querySelectorAll('.time')].find((i) => i.dataset.t === t);
+    again?.focus();
+  }
+}
+dt.times.addEventListener('focusout', (e) => { if (!renderingTimes && e.target.classList.contains('time')) commitTime(e.target); });
+dt.times.addEventListener('focusin', (e) => { if (e.target.classList.contains('time')) e.target.select(); });
+dt.times.addEventListener('keydown', (e) => {
+  const inp = e.target.closest('.time');
+  if (!inp) return;
+  if (e.key === 'Enter') { e.preventDefault(); commitTime(inp, { keepFocus: true }); }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
-    const [h, m] = (normTime(dt.time.value) || curTask()?.reminder?.time || '09:00').split(':').map(Number);
+    const [h, m] = (normTime(inp.value) || inp.dataset.t || '09:00').split(':').map(Number);
     const step = (e.shiftKey ? 60 : 15) * (e.key === 'ArrowUp' ? 1 : -1);
     let total = h * 60 + m;
     total = e.shiftKey ? total + step : Math.round((total + step) / 15) * 15;
     total = ((total % 1440) + 1440) % 1440;
-    dt.time.value = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-    commitTime();
+    inp.value = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    commitTime(inp, { keepFocus: true });
   }
 });
-dt.time.addEventListener('focus', () => dt.time.select());
-dt.on.querySelector('.seg').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  const patch = { repeat: b.dataset.repeat };
+dt.times.addEventListener('click', (e) => {
+  const x = e.target.closest('.tx');
+  if (x) {
+    const t = x.parentElement.querySelector('.time').dataset.t;
+    setReminder({ times: curTimes().filter((v) => v !== t) });
+    return;
+  }
+  if (e.target.closest('.t-add')) {
+    const times = curTimes();
+    const [h, m] = (times[times.length - 1] || '09:00').split(':').map(Number);
+    // через 3 часа после последнего, но не позже 23:30
+    let total = h * 60 + m + 180 < 1440 ? h * 60 + m + 180 : Math.min(h * 60 + m + 60, 23 * 60 + 30);
+    while (times.includes(`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`)) total = (total + 60) % 1440;
+    const t = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    setReminder({ times: [...times, t] });
+    [...dt.times.querySelectorAll('.time')].find((i) => i.dataset.t === t)?.focus();
+  }
+});
+dt.repeat.addEventListener('change', () => {
+  const patch = { repeat: dt.repeat.value };
   const cur = curTask()?.reminder;
-  if (b.dataset.repeat === 'days' && !(cur?.days || []).length) patch.days = [new Date().getDay()];
+  if (patch.repeat === 'days' && !(cur?.days || []).length) patch.days = [new Date().getDay()];
   setReminder(patch);
 });
 dt.days.addEventListener('click', (e) => {

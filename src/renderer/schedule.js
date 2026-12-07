@@ -25,6 +25,14 @@
     return new Date(y, (mo || 1) - 1, d || 1);
   }
 
+  // Все времена напоминания по порядку. Раньше было одно поле time, теперь times — список.
+  function timesOf(rem) {
+    if (!rem) return [];
+    const list = Array.isArray(rem.times) && rem.times.length ? rem.times : rem.time ? [rem.time] : [];
+    return [...new Set(list)].sort();
+  }
+  const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
   function daysOf(rem) {
     if (!rem) return [];
     if (rem.repeat === 'daily') return [0, 1, 2, 3, 4, 5, 6];
@@ -42,22 +50,32 @@
 
   // Ближайший момент срабатывания не раньше `from`. Для разового — его время, даже если прошло.
   function nextOccurrence(rem, from = new Date()) {
-    if (!rem || !rem.time) return null;
-    if (rem.repeat === 'once') return rem.date ? at(fromYmd(rem.date), rem.time) : null;
+    const times = timesOf(rem);
+    if (!times.length) return null;
+    if (rem.repeat === 'once') {
+      if (!rem.date) return null;
+      const all = times.map((t) => at(fromYmd(rem.date), t));
+      return all.find((w) => w >= from) || all[all.length - 1];
+    }
     const days = daysOf(rem);
     if (!days.length) return null;
     for (let i = 0; i <= 7; i++) {
       const day = addDays(from, i);
       if (!days.includes(day.getDay())) continue;
-      const when = at(day, rem.time);
-      if (when >= from) return when;
+      for (const t of times) {
+        const when = at(day, t);
+        if (when >= from) return when;
+      }
     }
     return null;
   }
 
-  // Срабатывание сегодня (если есть)
+  // Срабатывания сегодня
+  function todayOccurrences(rem, now = new Date()) {
+    return occursOn(rem, now) ? timesOf(rem).map((t) => at(now, t)) : [];
+  }
   function todayOccurrence(rem, now = new Date()) {
-    return occursOn(rem, now) ? at(now, rem.time) : null;
+    return todayOccurrences(rem, now)[0] || null;
   }
 
   function repeatLabel(rem) {
@@ -92,20 +110,24 @@
   // Состояние напоминания для метки в списке
   function status(task, now = new Date()) {
     const rem = task && task.reminder;
-    if (!rem || !rem.time) return null;
-    const res = { time: rem.time, repeat: repeatLabel(rem), kind: 'normal', hint: '' };
+    const times = timesOf(rem);
+    if (!times.length) return null;
+    const res = { time: times[0], more: times.length - 1, repeat: repeatLabel(rem), kind: 'normal', hint: '' };
     if (task.done) return res;
 
-    const today = todayOccurrence(rem, now);
-    if (rem.repeat === 'once') {
-      const when = nextOccurrence(rem, now);
-      if (when && when < now) { res.kind = 'late'; res.hint = 'просрочено'; return res; }
-    } else if (today && today < now) {
+    // все сегодняшние времена прошли, а задача не отмечена — просрочено
+    const today = rem.repeat === 'once'
+      ? (rem.date ? times.map((t) => at(fromYmd(rem.date), t)) : [])
+      : todayOccurrences(rem, now);
+    const upcomingToday = today.filter((w) => w >= now);
+    if (today.length && !upcomingToday.length && (rem.repeat !== 'once' || today[today.length - 1] < now)) {
+      res.time = hhmm(today[today.length - 1]);
       res.kind = 'late'; res.hint = 'просрочено'; return res;
     }
 
     const next = nextOccurrence(rem, now);
     if (!next) return res;
+    res.time = hhmm(next);
     const diff = next - now;
     if (diff <= 30 * MIN) { res.kind = 'soon'; res.hint = diff < MIN ? 'сейчас' : inWords(diff); return res; }
     const dayDiff = Math.round((startOfDay(next) - startOfDay(now)) / (24 * 60 * MIN));
@@ -165,6 +187,24 @@
     let tomorrow = false;
     if (!time) cut(new RegExp(`${B}завтра${E}`, 'iu'), () => { tomorrow = true; });
 
+    // несколько времён: «в 9 и 21», «в 9:00, 13:00 и 18:00»
+    let times = null;
+    if (!time) {
+      const T = '\\d{1,2}(?:[:.]\\d{2})?';
+      cut(new RegExp(`${B}(?:в|к)\\s+(${T}(?:\\s*(?:,|и)\\s*${T})+)${E}`, 'iu'), (m) => {
+        const rest = m.input.slice(m.index + m[0].length);
+        const list = m[1].split(/\s*(?:,|и)\s*/u).map((x) => {
+          const [h, mi = '0'] = x.split(/[:.]/);
+          return Number(h) <= 23 && Number(mi) <= 59 ? `${pad(Number(h))}:${pad(Number(mi))}` : null;
+        });
+        if (list.includes(null)) return false;
+        // «в 3 и 4 экземплярах» — не время: без минут список должен стоять в конце фразы
+        if (!/[:.]/.test(m[1]) && !/^\s*[,.!?;]?\s*$/.test(rest)) return false;
+        times = [...new Set(list)].sort();
+        time = times[0];
+      });
+    }
+
     // «в 18:30», «в 9 утра», «в 7 вечера», «в 18» в конце, «18:30»
     if (!time) {
       const ok = cut(new RegExp(`${B}(?:в|к)\\s+(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*(утра|дня|вечера|ночи|часов|часа|час|ч)${E})?${E}`, 'iu'), (m) => {
@@ -195,17 +235,22 @@
     else {
       if (!date) {
         const base = tomorrow ? addDays(now, 1) : now;
-        date = ymd(!tomorrow && at(now, time) <= now ? addDays(now, 1) : base);
+        const last = times ? times[times.length - 1] : time;
+        date = ymd(!tomorrow && at(now, last) <= now ? addDays(now, 1) : base);
       }
       reminder = { time, repeat: 'once', days: [], date };
     }
+    if (times && times.length > 1) reminder.times = times;
     return { text, reminder };
   }
 
   // Короткое описание напоминания: «завтра 9:00», «18:30, каждый день»
+  function joinRu(list) {
+    return list.length > 1 ? `${list.slice(0, -1).join(', ')} и ${list[list.length - 1]}` : list[0] || '';
+  }
   function describe(rem, now = new Date()) {
-    if (!rem) return '';
-    const t = rem.time.replace(/^0(\d)/, '$1');
+    if (!rem || !timesOf(rem).length) return '';
+    const t = joinRu(timesOf(rem).map((x) => x.replace(/^0(\d)/, '$1')));
     if (rem.repeat === 'once') {
       const d = fromYmd(rem.date);
       const diff = Math.round((startOfDay(d) - startOfDay(now)) / (24 * 60 * MIN));
@@ -218,17 +263,20 @@
 
   // Последнее срабатывание не позже `now` (до 7 дней назад)
   function lastOccurrence(rem, now = new Date()) {
-    if (!rem || !rem.time) return null;
+    const times = timesOf(rem).slice().reverse();
+    if (!times.length) return null;
     if (rem.repeat === 'once') {
-      const when = rem.date ? at(fromYmd(rem.date), rem.time) : null;
-      return when && when <= now ? when : null;
+      if (!rem.date) return null;
+      return times.map((t) => at(fromYmd(rem.date), t)).find((w) => w <= now) || null;
     }
     const days = daysOf(rem);
     for (let i = 0; i <= 7; i++) {
       const day = addDays(now, -i);
       if (!days.includes(day.getDay())) continue;
-      const when = at(day, rem.time);
-      if (when <= now) return when;
+      for (const t of times) {
+        const when = at(day, t);
+        if (when <= now) return when;
+      }
     }
     return null;
   }
@@ -239,7 +287,7 @@
     const out = [];
     for (const t of tasks || []) {
       const rem = t.reminder;
-      if (t.done || !rem || !rem.time) continue;
+      if (t.done || !timesOf(rem).length) continue;
       if (snooze[t.id]) {
         if (snooze[t.id] <= now.getTime()) out.push({ task: t, key: fired[t.id], when: new Date(snooze[t.id]), snoozed: true, missed: false });
         continue;
@@ -248,14 +296,14 @@
       if (!occ) continue;
       const setAt = rem.setAt || t.createdAt || 0;
       if (occ.getTime() < setAt - 60 * 1000) continue; // напоминание поставили уже после этого времени
-      const key = `${ymd(occ)} ${rem.time}`;
+      const key = `${ymd(occ)} ${hhmm(occ)}`;
       if (fired[t.id] === key) continue;
       out.push({ task: t, key, when: occ, snoozed: false, missed: now - occ > 2 * MIN });
     }
     return out;
   }
 
-  const api = { lastOccurrence, dueReminders, DAY_SHORT, WEEK_ORDER, ymd, at, fromYmd, startOfDay, addDays, occursOn, nextOccurrence,
+  const api = { timesOf, todayOccurrences, joinRu, lastOccurrence, dueReminders, DAY_SHORT, WEEK_ORDER, ymd, at, fromYmd, startOfDay, addDays, occursOn, nextOccurrence,
     todayOccurrence, repeatLabel, status, parseQuick, describe, plural };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Schedule = api;

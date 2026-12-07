@@ -46,12 +46,6 @@
   </header>
 
   <div class="view" id="list-view">
-  <section class="head">
-    <div class="day">Сегодня <span class="count" id="count"></span></div>
-    <div class="date" id="date"></div>
-    <div class="bar"><i id="bar"></i></div>
-  </section>
-
   <label class="add" id="add-wrap">
     <svg class="plus"><use href="#i-plus"/></svg>
     <input id="add" type="text" placeholder="Новая задача" autocomplete="off" spellcheck="true" maxlength="500">
@@ -91,14 +85,14 @@
       <div class="field" id="rem-on" hidden>
         <div class="row">
           <svg><use href="#i-bell"/></svg><span>Напомнить</span>
-          <input type="text" id="rem-time" class="time" aria-label="Время, часы и минуты" inputmode="numeric" maxlength="5" placeholder="09:00" title="↑ ↓ — плюс-минус 15 минут">
+          <label class="rep"><select id="rem-repeat" aria-label="Повтор">
+            <option value="once">Один раз</option>
+            <option value="daily">Каждый день</option>
+            <option value="weekdays">По будням</option>
+            <option value="days">По дням</option>
+          </select><svg><use href="#i-chev"/></svg></label>
         </div>
-        <div class="seg" role="radiogroup" aria-label="Повтор">
-          <button data-repeat="once" role="radio">Один раз</button>
-          <button data-repeat="daily" role="radio">Каждый день</button>
-          <button data-repeat="weekdays" role="radio">По будням</button>
-          <button data-repeat="days" role="radio">По дням</button>
-        </div>
+        <div class="times" id="rem-times"></div>
         <div class="days" id="rem-days" hidden>
           <button data-day="1">Пн</button><button data-day="2">Вт</button><button data-day="3">Ср</button><button data-day="4">Чт</button><button data-day="5">Пт</button><button data-day="6">Сб</button><button data-day="0">Вс</button>
         </div>
@@ -106,7 +100,10 @@
       </div>
 
       <div class="note" id="dt-sheet">
-        <textarea id="dt-note" placeholder="Заметка: всё, что нужно не забыть" spellcheck="true"></textarea>
+        <div class="note-edit">
+          <div class="note-links" id="dt-links" aria-hidden="true"></div>
+          <textarea id="dt-note" placeholder="Заметка: всё, что нужно не забыть" spellcheck="true"></textarea>
+        </div>
         <div class="files" id="dt-files" hidden></div>
         <div class="note-bar">
           <button class="attach" id="dt-attach"><svg><use href="#i-clip"/></svg>Прикрепить файл</button>

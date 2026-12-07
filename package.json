@@ -1,7 +1,7 @@
 {
   "name": "stick-pick",
   "productName": "Stick Pick",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Список дел сбоку экрана с напоминаниями",
   "main": "src/main.js",
   "scripts": {

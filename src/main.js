@@ -230,6 +230,13 @@ function updateTrayMenu() {
         { label: 'Слева', type: 'radio', checked: data.dock.edge === 'left', click: () => setDockEdge('left') },
       ],
     },
+    {
+      label: 'Размер текста',
+      submenu: [[13, 'Мелкий'], [14, 'Обычный'], [16, 'Крупный']].map(([n, label]) => ({
+        label, type: 'radio', checked: (data.settings.fontSize || 14) === n,
+        click: () => { showWindow(); win.webContents.send('font:set', n); },
+      })),
+    },
     { type: 'separator' },
     {
       label: 'Запускать вместе с Windows', type: 'checkbox', checked: !!data.app.autostart,
@@ -279,7 +286,7 @@ function notify({ title, body, taskId = null, actions = false }) {
     const open = `${PROTOCOL}://open${taskId ? `?id=${encodeURIComponent(taskId)}` : ''}`;
     const buttons = actions && taskId ? `
       <actions>
-        <action content="Готово" activationType="protocol" arguments="${PROTOCOL}://done?id=${encodeURIComponent(taskId)}"/>
+        <action content="Понятно" activationType="system" arguments="dismiss"/>
         <action content="Через ${SNOOZE_MIN} минут" activationType="protocol" arguments="${PROTOCOL}://snooze?id=${encodeURIComponent(taskId)}"/>
       </actions>` : '';
     opts.toastXml = `
@@ -332,7 +339,7 @@ function checkReminders() {
     const note = shorten(d.task.note, 120);
     notify({
       title: shorten(d.task.text, 80),
-      body: note || (d.snoozed ? 'Отложенное напоминание' : `Напоминание на ${d.task.reminder.time.replace(/^0/, '')}`),
+      body: note || (d.snoozed ? 'Отложенное напоминание' : `Напоминание на ${fmtTime(d.when)}`),
       taskId: d.task.id,
       actions: true,
     });
@@ -369,8 +376,9 @@ function pruneReminderState() {
 
 // ---------- действия из уведомлений (stickpick://...) ----------
 function handleAction(action, id) {
-  if (action === 'done' && id) {
-    win?.webContents.send('task:done', id);
+  if (action === 'done' || action === 'dismiss') {
+    // «Понятно» просто закрывает уведомление: выполненной задача становится только по галочке.
+    // («done» — кнопка «Готово» из уведомлений старых версий, ведёт себя так же)
   } else if (action === 'snooze' && id) {
     data.snooze[id] = Date.now() + SNOOZE_MIN * 60 * 1000;
     trySave();
@@ -416,6 +424,13 @@ ipcMain.handle('files:open', async (_e, id) => {
 ipcMain.on('files:reveal', (_e, id) => {
   const p = attachments.filePath(id);
   if (p) shell.showItemInFolder(p);
+});
+// ссылка из заметки — в браузере по умолчанию
+ipcMain.on('link:open', (_e, url) => {
+  try {
+    const u = new URL(String(url));
+    if (['http:', 'https:', 'mailto:'].includes(u.protocol)) shell.openExternal(u.toString());
+  } catch { /* не ссылка */ }
 });
 ipcMain.on('files:max', (e) => { e.returnValue = MAX_SIZE; });
 
@@ -533,6 +548,8 @@ if (!app.requestSingleInstanceLock()) {
   app.setAppUserModelId('com.stickpick.app');
 
   app.whenReady().then(() => {
+    // без стандартного меню: иначе Ctrl+R перезагружает окно, а Ctrl+плюс увеличивает всё подряд
+    Menu.setApplicationMenu(null);
     storage = new Storage(app.getPath('userData'));
     data = storage.load();
     attachments = new Attachments(path.join(app.getPath('userData'), 'attachments'), { nativeImage });
