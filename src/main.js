@@ -83,7 +83,8 @@ function createWindow({ hidden = false } = {}) {
   win.on('restore', () => { if (data.dock.docked) appbar.dock(data.dock.edge, data.dock.width); });
 
   const rememberBounds = () => {
-    if (data.dock.docked) return; // в закреплённом режиме не трогаем обычный размер окна
+    // в закреплённом режиме и пока окно переходит между режимами не трогаем обычный размер
+    if (data.dock.docked || Date.now() < freezeBoundsUntil) return;
     if (!win.isMinimized() && !win.isMaximized() && win.isVisible()) {
       data.window = { ...data.window, ...win.getBounds() };
     }
@@ -111,7 +112,25 @@ function createWindow({ hidden = false } = {}) {
 }
 
 // ---------- закрепление ----------
+let freezeBoundsUntil = 0;
+
+// Обычный размер окна, к которому возвращаемся после открепления
+function normalBounds() {
+  const b = data.window;
+  const work = screen.getDisplayMatching(b.x != null ? b : screen.getPrimaryDisplay().bounds).workArea;
+  // если вдруг запомнилась сама полоса (во всю высоту экрана), берём размер по умолчанию
+  if (!b.width || !b.height || b.height >= work.height - 4) return { width: 380, height: 720 };
+  return b;
+}
+
+function restoreNormalBounds() {
+  const b = normalBounds();
+  if (boundsAreVisible(b)) win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+  else { win.setSize(b.width, b.height); win.center(); }
+}
+
 function applyDock(on) {
+  freezeBoundsUntil = Date.now() + 1000;
   if (on) {
     win.setMaximizable(false);
     win.setResizable(false);
@@ -125,12 +144,9 @@ function applyDock(on) {
     win.setResizable(true);
     win.setMovable(true);
     win.setMaximizable(true);
-    const b = data.window;
-    win.setBounds({
-      width: b.width, height: b.height,
-      ...(boundsAreVisible(b) ? { x: b.x, y: b.y } : {}),
-    });
-    if (!boundsAreVisible(b)) win.center();
+    restoreNormalBounds();
+    // Windows может ещё раз подвинуть окно, когда освобождает полосу, поэтому повторяем
+    setTimeout(() => { if (win && !data.dock.docked) restoreNormalBounds(); }, 250);
   }
   win.webContents.send('dock:state', { docked: on, edge: data.dock.edge });
 }
@@ -138,7 +154,7 @@ function applyDock(on) {
 function setDocked(on) {
   if (on === data.dock.docked) return;
   if (on && win.isMaximized()) win.unmaximize();
-  if (on && !win.isMinimized()) data.window = { ...data.window, ...win.getBounds() };
+  if (on && !win.isMinimized() && Date.now() >= freezeBoundsUntil) data.window = { ...data.window, ...win.getBounds() };
   data.dock.docked = on;
   applyDock(on);
   trySave();
