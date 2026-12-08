@@ -132,7 +132,8 @@
     if (diff <= 30 * MIN) { res.kind = 'soon'; res.hint = diff < MIN ? 'сейчас' : inWords(diff); return res; }
     const dayDiff = Math.round((startOfDay(next) - startOfDay(now)) / (24 * 60 * MIN));
     if (dayDiff === 1) res.prefix = 'завтра';
-    else if (dayDiff > 1) res.prefix = DAY_SHORT[next.getDay()];
+    else if (dayDiff > 1 && dayDiff < 7) res.prefix = DAY_SHORT[next.getDay()];
+    else if (dayDiff >= 7) res.prefix = `${next.getDate()}.${pad(next.getMonth() + 1)}`;
     return res;
   }
 
@@ -183,9 +184,31 @@
       date = ymd(when);
     });
 
-    // «завтра»
+    // «завтра», «послезавтра», «в понедельник», «15 декабря»
     let tomorrow = false;
-    if (!time) cut(new RegExp(`${B}завтра${E}`, 'iu'), () => { tomorrow = true; });
+    let dayPicked = null;
+    if (!time) {
+      cut(new RegExp(`${B}послезавтра${E}`, 'iu'), () => { dayPicked = addDays(now, 2); }) ||
+      cut(new RegExp(`${B}завтра${E}`, 'iu'), () => { tomorrow = true; }) ||
+      cut(new RegExp(`${B}(?:в|во)\\s+(${DAY_TOKEN})${E}`, 'iu'), (m) => {
+        const wd = dayNum(m[1]);
+        if (wd === null) return false;
+        let diff = (wd - now.getDay() + 7) % 7;
+        if (diff === 0) diff = 7; // «в понедельник», сказанное в понедельник, — через неделю
+        dayPicked = addDays(now, diff);
+      }) ||
+      cut(new RegExp(`${B}(\\d{1,2})\\s+(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)\\S*${E}`, 'iu'), (m) => {
+        const MON = ['январ', 'феврал', 'март', 'апрел', 'ма', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+        const key = m[2].toLowerCase();
+        const mon = MON.findIndex((x) => key.startsWith(x));
+        const d = Number(m[1]);
+        if (mon < 0 || d < 1 || d > 31) return false;
+        let day = new Date(now.getFullYear(), mon, d);
+        if (day.getMonth() !== mon) return false;
+        if (day < startOfDay(now)) day = new Date(now.getFullYear() + 1, mon, d);
+        dayPicked = day;
+      });
+    }
 
     // несколько времён: «в 9 и 21», «в 9:00, 13:00 и 18:00»
     let times = null;
@@ -221,7 +244,7 @@
         if (h > 23 || mi > 59) return false;
         time = `${pad(h)}:${pad(mi)}`;
       });
-      if (!ok && tomorrow) return null; // «завтра» без времени — оставляем текст как есть
+      if (!ok && (tomorrow || dayPicked)) return null; // день без времени — оставляем текст как есть
     }
 
     if (!time && repeat) time = '09:00';
@@ -232,13 +255,14 @@
 
     let reminder;
     if (repeat) reminder = { time, repeat, days: days || [] };
+    else if (dayPicked) reminder = { time, repeat: 'once', days: [], date: ymd(dayPicked), datePicked: true };
     else {
       if (!date) {
         const base = tomorrow ? addDays(now, 1) : now;
         const last = times ? times[times.length - 1] : time;
         date = ymd(!tomorrow && at(now, last) <= now ? addDays(now, 1) : base);
       }
-      reminder = { time, repeat: 'once', days: [], date };
+      reminder = { time, repeat: 'once', days: [], date, ...(tomorrow ? { datePicked: true } : {}) };
     }
     if (times && times.length > 1) reminder.times = times;
     return { text, reminder };
@@ -256,7 +280,9 @@
       const diff = Math.round((startOfDay(d) - startOfDay(now)) / (24 * 60 * MIN));
       if (diff === 0) return `сегодня в ${t}`;
       if (diff === 1) return `завтра в ${t}`;
-      return `${d.getDate()}.${pad(d.getMonth() + 1)} в ${t}`;
+      const MG = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+      const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : '';
+      return `${DAY_SHORT[d.getDay()]}, ${d.getDate()} ${MG[d.getMonth()]}${year} в ${t}`;
     }
     return `${t}, ${repeatLabel(rem)}`;
   }

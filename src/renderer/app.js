@@ -733,7 +733,7 @@ let detailSnapshotTaken = false; // одна точка отмены на всё
 const dt = {
   view: $('#detail'), list: $('#list-view'), app: $('.app'),
   text: $('#dt-text'), note: $('#dt-note'), cb: $('#dt-cb'),
-  off: $('#rem-off'), on: $('#rem-on'), times: $('#rem-times'), repeat: $('#rem-repeat'), days: $('#rem-days'), desc: $('#rem-desc'),
+  off: $('#rem-off'), on: $('#rem-on'), times: $('#rem-times'), repeat: $('#rem-repeat'), dates: $('#rem-dates'), cal: $('#rem-cal'), days: $('#rem-days'), desc: $('#rem-desc'),
   saved: $('#dt-saved'),
 };
 const curTask = () => (detailId ? findTask(detailId) : null);
@@ -752,6 +752,7 @@ function openDetail(id) {
   if (!findTask(id)) return;
   detailId = id;
   detailSnapshotTaken = false;
+  dt.cal.hidden = true;
   fillDetail();
   dt.list.hidden = true;
   dt.view.hidden = false;
@@ -800,6 +801,7 @@ function fillReminder() {
   renderTimes();
   if (dt.repeat.value !== r.repeat) dt.repeat.value = r.repeat;
   dt.days.hidden = r.repeat !== 'days';
+  renderDates(r);
   dt.days.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((r.days || []).includes(Number(b.dataset.day)))));
   updateRemDesc();
 }
@@ -825,7 +827,11 @@ function setReminder(patch) {
   // список времён по порядку; поле time — первое время (его понимают и старые версии)
   r.times = [...new Set(patch.times || S.timesOf(r))].sort();
   r.time = r.times[0];
-  if (r.repeat === 'once') r.date = onceDate(r.times);
+  if (r.repeat === 'once') {
+    // день, выбранный вручную, не трогаем; иначе — сегодня, если время ещё впереди, или завтра
+    if (patch.date) { r.date = patch.date; r.datePicked = true; }
+    else if (!r.date || r.date < S.ymd(new Date()) || !r.datePicked) { r.date = onceDate(r.times); r.datePicked = false; }
+  }
   t.reminder = r;
   fillReminder();
   changed();
@@ -1213,6 +1219,75 @@ dt.times.addEventListener('click', (e) => {
     [...dt.times.querySelectorAll('.time')].find((i) => i.dataset.t === t)?.focus();
   }
 });
+// ---------- день разового напоминания ----------
+const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+let calMonth = null;
+function renderDates(r) {
+  const once = r.repeat === 'once';
+  dt.dates.hidden = !once;
+  if (!once) { dt.cal.hidden = true; return; }
+  const now = new Date();
+  const today = S.ymd(now), tomorrow = S.ymd(S.addDays(now, 1));
+  const other = r.date !== today && r.date !== tomorrow;
+  dt.dates.querySelector('[data-when="today"]').setAttribute('aria-pressed', String(r.date === today));
+  dt.dates.querySelector('[data-when="tomorrow"]').setAttribute('aria-pressed', String(r.date === tomorrow));
+  const pick = $('#rem-pick');
+  pick.setAttribute('aria-pressed', String(other));
+  if (other) {
+    const d = S.fromYmd(r.date);
+    pick.querySelector('span').textContent = `${S.DAY_SHORT[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()].slice(0, 3)}`;
+  } else pick.querySelector('span').textContent = 'Дата…';
+  if (!dt.cal.hidden) renderCal();
+}
+function renderCal() {
+  const r = curTask()?.reminder;
+  const now = new Date();
+  const today = S.startOfDay(now);
+  if (!calMonth) {
+    const base = r?.date ? S.fromYmd(r.date) : now;
+    calMonth = new Date(base.getFullYear(), base.getMonth(), 1);
+  }
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  $('#cal-title').textContent = `${MONTHS[m].charAt(0).toUpperCase() + MONTHS[m].slice(1)} ${y}`;
+  const minMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  dt.cal.querySelector('[data-nav="-1"]').disabled = calMonth <= minMonth;
+  dt.cal.querySelector('[data-nav="1"]').disabled = calMonth >= new Date(now.getFullYear() + 1, now.getMonth(), 1);
+  const grid = $('#cal-grid');
+  const cells = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((w, i) => `<span class="wd${i > 4 ? ' we' : ''}">${w}</span>`);
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7; // понедельник первым
+  for (let i = 0; i < lead; i++) cells.push('<span></span>');
+  const days = new Date(y, m + 1, 0).getDate();
+  for (let d = 1; d <= days; d++) {
+    const day = new Date(y, m, d);
+    const key = S.ymd(day);
+    const cls = [key === S.ymd(today) ? 'today' : '', key === r?.date ? 'sel' : ''].filter(Boolean).join(' ');
+    cells.push(`<button data-date="${key}"${cls ? ` class="${cls}"` : ''}${day < today ? ' disabled' : ''}>${d}</button>`);
+  }
+  grid.innerHTML = cells.join('');
+}
+function toggleCal(show = dt.cal.hidden) {
+  dt.cal.hidden = !show;
+  if (show) { calMonth = null; renderCal(); dt.cal.querySelector('.sel, .today:not(:disabled), button[data-date]:not(:disabled)')?.focus(); }
+}
+dt.dates.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const now = new Date();
+  if (b.dataset.when === 'today') { setReminder({ date: S.ymd(now) }); toggleCal(false); }
+  else if (b.dataset.when === 'tomorrow') { setReminder({ date: S.ymd(S.addDays(now, 1)) }); toggleCal(false); }
+  else toggleCal();
+});
+dt.cal.addEventListener('click', (e) => {
+  const nav = e.target.closest('[data-nav]');
+  if (nav) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + Number(nav.dataset.nav), 1); renderCal(); return; }
+  const day = e.target.closest('[data-date]');
+  if (day && !day.disabled) { setReminder({ date: day.dataset.date }); toggleCal(false); }
+});
+dt.cal.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggleCal(false); $('#rem-pick').focus(); } });
+document.addEventListener('pointerdown', (e) => {
+  if (!dt.cal.hidden && !e.target.closest('#rem-cal, #rem-pick')) toggleCal(false);
+});
+
 dt.repeat.addEventListener('change', () => {
   const patch = { repeat: dt.repeat.value };
   const cur = curTask()?.reminder;
